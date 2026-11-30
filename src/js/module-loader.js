@@ -62,6 +62,47 @@ window.cerrarSplashAd = function() {
     if (window._splashTimer) { clearInterval(window._splashTimer); window._splashTimer = null; }
 };
 
+// ==============================================
+// PREMIUM ANUAL (pago único, Mercado Pago)
+// Cualquier banner del admin (splash, laterales, horizontal) cuyo
+// link termine en #premium-anual inicia el pago en vez de abrir una web.
+// ==============================================
+window.iniciarPagoPremiumAnual = async function() {
+    const token = localStorage.getItem('token');
+    if (!token) { window.location.replace('login.html'); return; }
+    try {
+        const res = await fetch(`${CONFIG.API_URL}/subscriptions/checkout-anual`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.initPoint) {
+            window.location.href = data.initPoint;
+            return;
+        }
+        alert(data.error || 'No pudimos iniciar el pago. Probá de nuevo en unos minutos.');
+    } catch (e) {
+        alert('No pudimos iniciar el pago. Revisá tu conexión e intentá de nuevo.');
+    }
+};
+
+document.addEventListener('click', function(e) {
+    const a = e.target.closest && e.target.closest('a');
+    if (!a) return;
+    const href = a.getAttribute('href') || '';
+    if (!href.endsWith('#premium-anual')) return;
+    e.preventDefault();
+    if (typeof window.cerrarSplashAd === 'function') window.cerrarSplashAd();
+    window.iniciarPagoPremiumAnual();
+});
+
+// Al volver de Mercado Pago (?premium=1) se abre Mi Cuenta.
+(function() {
+    if (new URLSearchParams(window.location.search).has('premium')) {
+        history.replaceState(null, '', window.location.pathname + '#mi-cuenta');
+    }
+})();
+
 async function mostrarSplashMobile(moduleName) {
     // Solo mobile
     if (window.innerWidth > 768) return;
