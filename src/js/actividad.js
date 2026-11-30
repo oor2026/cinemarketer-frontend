@@ -250,7 +250,7 @@
                     <button type="button" class="act-tarjeta act-premio" data-panel="premio" data-accion="premio" aria-label="Ver el premio completo">
                         ${c.premioImagenUrl ? `<img src="${esc(c.premioImagenUrl)}" alt="" loading="lazy">` : '<span class="act-premio-icono"><i class="fas fa-trophy"></i></span>'}
                         <span class="act-premio-cuerpo">
-                            <span class="act-premio-etiqueta">El premio</span>
+                            <span class="act-premio-etiqueta">${esClasificacion(c) ? 'Premio del sorteo final' : 'El premio'}</span>
                             <span class="act-premio-texto">${esc(c.premioTexto || 'A confirmar')}</span>
                             <span class="act-premio-desc">${esc(c.premioDescripcion || reglaPremio(c))}</span>
                             <span class="act-premio-ver">Ver detalle <i class="fas fa-chevron-right"></i></span>
@@ -261,7 +261,7 @@
                         <ol class="act-pasos">
                             <li><span>1</span><div><strong>Una tanda por día</strong><p>${c.preguntasPorDia} preguntas nuevas cada día, ${c.segundosPorPregunta} segundos para cada una.</p></div></li>
                             <li><span>2</span><div><strong>Sumá todos los días</strong><p>El ranking acumula tus aciertos. Si empatás, gana quien respondió más rápido.</p></div></li>
-                            <li><span>3</span><div><strong>Ganá el premio</strong><p>El ranking cierra el ${esc(fechaLarga(c.cierre))}.</p></div></li>
+                            <li><span>3</span><div><strong>${esClasificacion(c) ? 'Clasificá al sorteo final' : 'Ganá el premio'}</strong><p>El ranking cierra el ${esc(fechaLarga(c.cierre))}.</p></div></li>
                         </ol>` : ''}
                         <button type="button" class="act-bases ${enJuego ? '' : 'sola'}" data-accion="bases">
                             <i class="fas fa-file-lines"></i> Bases y condiciones <i class="fas fa-chevron-right act-bases-flecha"></i>
@@ -287,7 +287,7 @@
     // ------------------------------------------
     function pestanias(L, enJuego) {
         const lista = L.ganadores.length
-            ? [['premio', 'Ganadores'], ['ranking', 'Ranking']]
+            ? [['premio', esClasificacion(L.campania) ? 'Clasificados' : 'Ganadores'], ['ranking', 'Ranking']]
             : [['ranking', 'Ranking'], ['premio', 'Premio']];
         if (enJuego) lista.push(['como', 'Cómo jugar']);
         if (!estado.pestania || !lista.some(p => p[0] === estado.pestania)) estado.pestania = lista[0][0];
@@ -425,7 +425,7 @@
             case 'PROGRAMADA': return '<i class="fas fa-clock"></i> Muy pronto';
             case 'ACTIVA': return `<i class="fas fa-circle act-vivo"></i> En juego · Día ${L.diaNumero} de ${L.diasTotales}`;
             case 'CERRADA': return '<i class="fas fa-hourglass-end"></i> Ranking cerrado';
-            default: return '<i class="fas fa-trophy"></i> Ganadores publicados';
+            default: return `<i class="fas fa-trophy"></i> ${esClasificacion(c) ? 'Clasificados publicados' : 'Ganadores publicados'}`;
         }
     }
 
@@ -470,7 +470,7 @@
         if (c.estado === 'CERRADA') {
             return `<p class="act-accion-titulo">El ranking ya cerró</p><p class="act-tenue">Estamos revisando los resultados. Muy pronto publicamos ${quienesGanan(c)}.</p>`;
         }
-        return `<p class="act-accion-titulo">¡Gracias por jugar!</p><p class="act-tenue">Mirá quién se llevó el premio.</p>${misDatos(yo)}`;
+        return `<p class="act-accion-titulo">¡Gracias por jugar!</p><p class="act-tenue">${esClasificacion(c) ? 'Mirá la lista de clasificados al sorteo final.' : 'Mirá quién se llevó el premio.'}</p>${misDatos(yo)}`;
     }
 
     // Sin registro y todavía sin anotarse en este dispositivo.
@@ -490,8 +490,8 @@
                 <button type="button" class="act-link" data-accion="anotarse">Ya jugué desde otro dispositivo</button>`;
         }
         const titulo = c.estado === 'CERRADA'
-            ? '<p class="act-accion-titulo">El ranking ya cerró</p><p class="act-tenue">Estamos revisando los resultados. Muy pronto publicamos al ganador o ganadora.</p>'
-            : '<p class="act-accion-titulo">¡Gracias por jugar!</p><p class="act-tenue">Mirá quién se llevó el premio.</p>';
+            ? `<p class="act-accion-titulo">El ranking ya cerró</p><p class="act-tenue">Estamos revisando los resultados. Muy pronto publicamos ${quienesGanan(c)}.</p>`
+            : `<p class="act-accion-titulo">¡Gracias por jugar!</p><p class="act-tenue">${esClasificacion(c) ? 'Mirá la lista de clasificados al sorteo final.' : 'Mirá quién se llevó el premio.'}</p>`;
         return `${titulo}
             <button type="button" class="act-link" data-accion="anotarse">¿Participaste? Ingresá tu nombre y email para ver tu resultado</button>`;
     }
@@ -512,7 +512,10 @@
         const p = L.yo && L.yo.premio;
         if (!p) return '';
         let html;
-        if (p.estado === 'NOTIFICADO' && p.puedeReclamar) {
+        if (p.rol === 'CLASIFICADO') {
+            html = `<div><strong>¡Clasificaste al sorteo final!</strong>
+                <p>Quedaste${L.yo.posicion ? ` en el puesto ${L.yo.posicion}` : ''} entre los clasificados. El organizador hace el sorteo y le escribe a quien gane.</p></div>`;
+        } else if (p.estado === 'NOTIFICADO' && p.puedeReclamar) {
             html = `
                 <div><strong>¡Ganaste el premio!</strong>
                 <p>Tenés tiempo hasta el ${esc(fechaLarga(p.reclamarHasta))} para reclamarlo.</p></div>
@@ -534,13 +537,14 @@
     function bloqueGanadores(L) {
         return `
             <section class="act-tarjeta act-ganadores" data-panel="premio">
-                <h2><i class="fas fa-trophy"></i> Ganadores</h2>
+                <h2><i class="fas fa-trophy"></i> ${esClasificacion(L.campania) ? 'Clasificados al sorteo final' : 'Ganadores'}</h2>
                 <ul>
                     ${L.ganadores.map(g => `
                         <li class="${g.tienePremio ? 'act-con-premio' : ''}">
                             ${avatar(g.nombre, g.avatar)}
                             <div><strong>${esc(g.nombre)}</strong>
-                                <small>${g.rol === 'GANADOR' ? (g.puesto === 1 ? 'Primer puesto' : `Puesto ${g.puesto}`) : `Suplente · puesto ${g.puesto}`}${g.tienePremio ? ' · se lleva el premio' : ''}</small></div>
+                                <small>${g.rol === 'CLASIFICADO' ? `Puesto ${g.puesto} · clasificado/a`
+                                    : g.rol === 'GANADOR' ? (g.puesto === 1 ? 'Primer puesto' : `Puesto ${g.puesto}`) : `Suplente · puesto ${g.puesto}`}${g.tienePremio ? ' · se lleva el premio' : ''}</small></div>
                         </li>`).join('')}
                 </ul>
             </section>`;
@@ -616,7 +620,7 @@
     async function jugar() {
         abrirJuego('<div class="act-juego-centro"><i class="fas fa-spinner fa-spin"></i></div>');
         try {
-            const partida = await pedir(rutaJuego('iniciar'), { method: 'POST' });
+            const partida = await pedir(rutaJuego('iniciar'), { method: 'POST', sinToken: sinRegistro() });
             mostrarPartida(partida);
         } catch (e) {
             if (e.status === 401 && sinRegistro()) { olvidarParticipante(); salirDelJuegoSinPreguntar(); abrirAnotarse(); return; }
@@ -707,7 +711,7 @@
         let r;
         try {
             r = await pedir(rutaJuego('responder'), {
-                method: 'POST', body: { preguntaId, opcion }
+                method: 'POST', sinToken: sinRegistro(), body: { preguntaId, opcion }
             });
         } catch (e) {
             // Puede pasar si se respondió desde otra pestaña: se retoma desde el servidor.
@@ -787,7 +791,7 @@
     async function reclamar(boton) {
         boton.disabled = true;
         try {
-            await pedir(rutaJuego('reclamar'), { method: 'POST' });
+            await pedir(rutaJuego('reclamar'), { method: 'POST', sinToken: sinRegistro() });
             aviso(`¡Listo! Te escribimos ${sinRegistro() ? 'al email que cargaste' : 'al mail de tu cuenta'} para coordinar la entrega.`);
             cargar();
         } catch (e) {
@@ -864,13 +868,22 @@
     // "Gana quien termine 1°..." o "Ganan los 3 primeros...", según la campaña.
     function reglaPremio(c) {
         const n = c.cantidadGanadores || 1;
+        if (esClasificacion(c)) {
+            return `Clasifican ${n === 1 ? 'quien termine 1°' : `los ${n} primeros`} del ranking a un sorteo final, que hace el organizador.`;
+        }
         const suplentes = c.cantidadSuplentes > 0
             ? ` Hay ${c.cantidadSuplentes} ${c.cantidadSuplentes === 1 ? 'suplente' : 'suplentes'} por si no se reclama.` : '';
         return (n > 1 ? `Ganan los ${n} primeros del ranking: cada uno se lleva el premio.` : 'Gana quien termine 1° en el ranking.') + suplentes;
     }
 
     function quienesGanan(c) {
+        if (esClasificacion(c)) return 'la lista de clasificados';
         return (c && c.cantidadGanadores > 1) ? 'a quienes ganaron' : 'al ganador o ganadora';
+    }
+
+    // Campañas de clasificación: los primeros del ranking van a un sorteo final (sin suplentes).
+    function esClasificacion(c) {
+        return !!(c && c.modoResultado === 'CLASIFICACION');
     }
 
     function abrirModal(titulo, subtitulo, cuerpo, clase) {
@@ -922,11 +935,12 @@
             ${c.premioDescripcion ? `<p>${esc(c.premioDescripcion).replace(/\n/g, '<br>')}</p>` : ''}
             <div class="act-modal-premio-regla">
                 <i class="fas fa-trophy"></i>
-                <span>${esc(reglaPremio(c))} Quien gana tiene ${c.diasParaReclamar} ${c.diasParaReclamar === 1 ? 'día' : 'días'} para reclamarlo; si no, pasa al siguiente suplente.</span>
+                <span>${esc(reglaPremio(c))}${esClasificacion(c) ? ' La fecha y la forma del sorteo están en las bases.'
+                    : ` Quien gana tiene ${c.diasParaReclamar} ${c.diasParaReclamar === 1 ? 'día' : 'días'} para reclamarlo; si no, pasa al siguiente suplente.`}</span>
             </div>
             <button type="button" class="act-link" data-accion="bases">Ver bases y condiciones</button>
             </div>`;
-        abrirModal('El premio', esc(c.nombre), cuerpo, 'act-modal-premio');
+        abrirModal(esClasificacion(c) ? 'Premio del sorteo final' : 'El premio', esc(c.nombre), cuerpo, 'act-modal-premio');
     }
 
     // ------------------------------------------
@@ -1100,7 +1114,7 @@
                 <label for="actAnotEmail">Email</label>
                 <input id="actAnotEmail" type="email" inputmode="email" autocomplete="email" maxlength="200" placeholder="tu@email.com" required
                     ${yaAnotado ? `value="${esc(yaAnotado)}"` : ''}>
-                <p class="act-login-aviso"><i class="fas fa-triangle-exclamation"></i> Revisá bien tu email: es el único medio para contactarte si ganás. No lo verificamos, por lo que si contiene errores no podremos entregarte el premio.</p>
+                <p class="act-login-aviso"><i class="fas fa-triangle-exclamation"></i> Revisá bien tu email: es el único medio para contactarte si ganás. No lo verificamos, así que si está mal escrito no vamos a poder entregarte el premio.</p>
                 ${nuevo ? '<p class="act-tenue act-anotarse-nota">Si ya jugaste desde otro dispositivo, escribí el mismo nombre y email y seguís donde estabas.</p>' : ''}
                 <label class="act-check"><input type="checkbox" id="actAnotBases"> <span>Leí y acepto las bases y condiciones de esta actividad.</span></label>
                 ${bases}

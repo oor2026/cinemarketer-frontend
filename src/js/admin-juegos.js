@@ -135,7 +135,7 @@ var adminJuegos = window.adminJuegos || {
                 inicio: `${iso(manana)}T00:00`, cierre: `${iso(fin)}T23:59`,
                 preguntasPorDia: 10, segundosPorPregunta: 15, premioTexto: '', premioDescripcion: '', premioImagenUrl: '',
                 cantidadGanadores: 1, cantidadSuplentes: 2, diasParaReclamar: 7, basesCondiciones: '', fondoUrl: '', colorAcento: '#e50914',
-                modoAcceso: 'CINEMARKETER', pedirNovedades: true
+                modoAcceso: 'CINEMARKETER', pedirNovedades: true, modoResultado: 'PREMIO', avisarClasificados: false
             },
             tandas: null
         };
@@ -319,6 +319,8 @@ var adminJuegos = window.adminJuegos || {
         const archivada = c.estado === 'ARCHIVADA';
         const slugEditable = c.estado === 'BORRADOR';
         const sinRegistro = c.modoAcceso === 'SIN_REGISTRO';
+        const clasif = c.modoResultado === 'CLASIFICACION';
+        const resultadoEditable = !['CERRADA', 'PUBLICADA', 'ARCHIVADA'].includes(c.estado);
         const dis = cond => cond ? '' : 'disabled';
         const v = x => this.esc(x == null ? '' : x);
 
@@ -367,7 +369,16 @@ var adminJuegos = window.adminJuegos || {
                 </fieldset>
 
                 <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
-                    <legend>Premio y ganadores</legend>
+                    <legend>Premio y resultado</legend>
+                    <div class="jg-acceso">
+                        <label class="jg-acceso-opcion"><input type="radio" name="jgModoResultado" value="PREMIO" ${clasif ? '' : 'checked'} ${dis(resultadoEditable)} onchange="adminJuegos.cambiarModoResultado()">
+                            <span><strong>Ganadores directos</strong><small>Los primeros del ranking se llevan el premio. Con suplentes por si alguien no lo reclama.</small></span></label>
+                        <label class="jg-acceso-opcion"><input type="radio" name="jgModoResultado" value="CLASIFICACION" ${clasif ? 'checked' : ''} ${dis(resultadoEditable)} onchange="adminJuegos.cambiarModoResultado()">
+                            <span><strong>Clasificación a sorteo final</strong><small>Los primeros del ranking clasifican y el organizador hace el sorteo por fuera. Sin suplentes ni reclamo.</small></span></label>
+                    </div>
+                    ${resultadoEditable ? '' : '<small class="jg-ayuda">Con la campaña cerrada, el resultado y la cantidad no se cambian.</small>'}
+                    <label class="jg-check jg-solo-clasif" ${clasif ? '' : 'hidden'}><input type="checkbox" id="jgAvisarClasificados" ${c.avisarClasificados ? 'checked' : ''} ${dis(c.estado !== 'PUBLICADA')}>
+                        Enviar un mail a cada clasificado al publicar la lista</label>
                     <div class="form-group-admin"><label for="jgPremio">Premio *</label>
                         <input id="jgPremio" class="admin-input" maxlength="300" value="${v(c.premioTexto)}" placeholder="2 entradas para el estreno"></div>
                     <div class="form-group-admin"><label for="jgPremioDesc">Descripción del premio</label>
@@ -375,11 +386,11 @@ var adminJuegos = window.adminJuegos || {
                         <small class="jg-ayuda">En la landing se ve recortada en la tarjeta del premio y completa al tocarla. Si la dejás vacía, se muestra la regla del ganador y los suplentes.</small></div>
                     ${this.cajaImagen('premio')}
                     <div class="jg-fila">
-                        <div class="form-group-admin"><label for="jgGanadores">Ganadores</label>
-                            <input id="jgGanadores" type="number" min="1" max="20" class="admin-input" value="${v(c.cantidadGanadores || 1)}" ${dis(!['CERRADA', 'PUBLICADA', 'ARCHIVADA'].includes(c.estado))}></div>
-                        <div class="form-group-admin"><label for="jgSuplentes">Suplentes</label>
+                        <div class="form-group-admin"><label for="jgGanadores" id="jgGanadoresLabel">${clasif ? 'Clasificados' : 'Ganadores'}</label>
+                            <input id="jgGanadores" type="number" min="1" max="${clasif ? 200 : 20}" class="admin-input" value="${v(c.cantidadGanadores || 1)}" ${dis(resultadoEditable)}></div>
+                        <div class="form-group-admin jg-solo-premio" ${clasif ? 'hidden' : ''}><label for="jgSuplentes">Suplentes</label>
                             <input id="jgSuplentes" type="number" min="0" max="5" class="admin-input" value="${v(c.cantidadSuplentes)}"></div>
-                        <div class="form-group-admin"><label for="jgReclamar">Días para reclamar</label>
+                        <div class="form-group-admin jg-solo-premio" ${clasif ? 'hidden' : ''}><label for="jgReclamar">Días para reclamar</label>
                             <input id="jgReclamar" type="number" min="1" max="60" class="admin-input" value="${v(c.diasParaReclamar)}"></div>
                     </div>
                     <div class="form-group-admin"><label for="jgBases">Bases y condiciones *</label>
@@ -480,6 +491,15 @@ var adminJuegos = window.adminJuegos || {
         this.refrescarCaja(tipo);
     },
 
+    cambiarModoResultado() {
+        const elegido = document.querySelector('input[name="jgModoResultado"]:checked');
+        const clasif = !!elegido && elegido.value === 'CLASIFICACION';
+        document.getElementById('jgGanadoresLabel').textContent = clasif ? 'Clasificados' : 'Ganadores';
+        document.getElementById('jgGanadores').max = clasif ? 200 : 20;
+        document.querySelectorAll('.jg-solo-premio').forEach(el => { el.hidden = clasif; });
+        document.querySelectorAll('.jg-solo-clasif').forEach(el => { el.hidden = !clasif; });
+    },
+
     cambiarModoAcceso() {
         const elegido = document.querySelector('input[name="jgModoAcceso"]:checked');
         document.getElementById('jgNovedadesFila').hidden = !elegido || elegido.value !== 'SIN_REGISTRO';
@@ -508,7 +528,9 @@ var adminJuegos = window.adminJuegos || {
             fondoUrl: c.fondoUrl || null,
             colorAcento: document.getElementById('jgColor').value,
             modoAcceso: (document.querySelector('input[name="jgModoAcceso"]:checked') || {}).value || c.modoAcceso || 'CINEMARKETER',
-            pedirNovedades: document.getElementById('jgNovedades').checked
+            pedirNovedades: document.getElementById('jgNovedades').checked,
+            modoResultado: (document.querySelector('input[name="jgModoResultado"]:checked') || {}).value || c.modoResultado || 'PREMIO',
+            avisarClasificados: document.getElementById('jgAvisarClasificados').checked
         };
         if (!datos.nombre) { this.aviso('Falta el nombre de la campaña', 'error'); return; }
 
@@ -981,33 +1003,41 @@ var adminJuegos = window.adminJuegos || {
         const estado = datos.estadoCampania;
         const yaPublicados = estado === 'PUBLICADA' || estado === 'ARCHIVADA';
         const hayPropuesta = datos.ganadores.some(g => g.estado === 'PROPUESTO');
+        const clasif = this.detalle.campania.modoResultado === 'CLASIFICACION';
+        const quienes = clasif ? 'clasificados' : 'ganadores';
 
         const barra = [];
         if (estado === 'CERRADA') {
-            barra.push(`<button type="button" class="admin-btn-${hayPropuesta ? 'secondary' : 'primary'}" onclick="adminJuegos.proponerGanadores()"><i class="fas fa-list-ol"></i> ${hayPropuesta ? 'Volver a proponer' : 'Proponer ganadores'}</button>`);
-            if (hayPropuesta) barra.push(`<button type="button" class="admin-btn-primary" onclick="adminJuegos.publicarGanadores()"><i class="fas fa-bullhorn"></i> Publicar ganadores</button>`);
+            barra.push(`<button type="button" class="admin-btn-${hayPropuesta ? 'secondary' : 'primary'}" onclick="adminJuegos.proponerGanadores()"><i class="fas fa-list-ol"></i> ${hayPropuesta ? 'Volver a proponer' : `Proponer ${quienes}`}</button>`);
+            if (hayPropuesta) barra.push(`<button type="button" class="admin-btn-primary" onclick="adminJuegos.publicarGanadores()"><i class="fas fa-bullhorn"></i> Publicar ${quienes}</button>`);
         }
+        if (datos.ganadores.length) barra.push(`<button type="button" class="admin-btn-secondary" onclick="adminJuegos.descargarLista()"><i class="fas fa-file-csv"></i> Descargar lista (CSV)</button>`);
+        this.ultimaLista = datos.ganadores;
         const ayuda = {
             ACTIVA: 'La campaña está en juego: el ranking se actualiza con cada partida. Podés descalificar a alguien si detectás algo raro.',
             PROGRAMADA: 'Todavía no empezó.',
             CERRADA: hayPropuesta
-                ? 'Revisá la propuesta. Si descalificás a alguien, la propuesta se borra y hay que volver a proponer. Al publicar, cada ganador recibe el aviso y empieza a correr su plazo para reclamar.'
-                : 'La campaña cerró. Revisá el ranking, descalificá si hace falta y después proponé los ganadores.',
-            PUBLICADA: 'Ganadores publicados. Si el ganador no reclama a tiempo, el premio pasa solo al siguiente suplente (se revisa cada hora).',
+                ? (clasif
+                    ? `Revisá la propuesta. Si descalificás a alguien, la propuesta se borra y hay que volver a proponer. ${this.detalle.campania.avisarClasificados ? 'Al publicar, cada clasificado recibe un mail.' : 'Al publicar no se manda ningún mail (el aviso por mail está desactivado).'}`
+                    : 'Revisá la propuesta. Si descalificás a alguien, la propuesta se borra y hay que volver a proponer. Al publicar, cada ganador recibe el aviso y empieza a correr su plazo para reclamar.')
+                : `La campaña cerró. Revisá el ranking, descalificá si hace falta y después proponé los ${quienes}.`,
+            PUBLICADA: clasif
+                ? 'Clasificados publicados. Descargá la lista para el sorteo final, que hace el organizador.'
+                : 'Ganadores publicados. Si el ganador no reclama a tiempo, el premio pasa solo al siguiente suplente (se revisa cada hora).',
             ARCHIVADA: 'Campaña archivada.'
         }[estado] || '';
 
         const ganadores = datos.ganadores.length ? `
-            <h3 class="jg-subtitulo">Ganadores</h3>
+            <h3 class="jg-subtitulo">${clasif ? 'Clasificados' : 'Ganadores'}</h3>
             <div class="jg-tabla-wrap"><table class="jg-tabla">
                 <thead><tr><th>Puesto</th><th>Participante</th><th>Rol</th><th>Estado</th><th>Reclamar hasta</th><th></th></tr></thead>
                 <tbody>${datos.ganadores.map(g => {
                     const e = this.ESTADOS_GANADOR[g.estado] || this.ESTADOS_GANADOR.PROPUESTO;
-                    const conPremio = g.estado === 'NOTIFICADO' || g.estado === 'RECLAMADO';
+                    const conPremio = g.rol !== 'CLASIFICADO' && (g.estado === 'NOTIFICADO' || g.estado === 'RECLAMADO');
                     return `<tr>
                         <td><strong>${Number(g.puesto)}°</strong></td>
                         <td>${this.esc(g.nombre)}${g.conCuenta === false ? ' <span class="jg-tag-sin-registro">Sin registro</span>' : ''}<div class="jg-tenue">${this.esc(g.email || '')}</div>${g.motivo ? `<div class="jg-tenue">Motivo: ${this.esc(g.motivo)}</div>` : ''}</td>
-                        <td>${g.rol === 'GANADOR' ? 'Ganador/a' : 'Suplente'}</td>
+                        <td>${g.rol === 'CLASIFICADO' ? 'Clasificado/a' : g.rol === 'GANADOR' ? 'Ganador/a' : 'Suplente'}</td>
                         <td><span class="jg-badge" style="color:${e.color};background:${e.fondo};">${e.texto}</span></td>
                         <td>${g.reclamarHasta ? this.fechaHora(g.reclamarHasta) : '—'}</td>
                         <td class="jg-celda-acciones">${conPremio ? `
@@ -1052,13 +1082,43 @@ var adminJuegos = window.adminJuegos || {
     },
 
     proponerGanadores() {
-        this.accionCierre(`/campanias/${this.detalle.campania.id}/ganadores/proponer`, undefined, 'Ganadores propuestos. Revisalos y publicalos.');
+        const clasif = this.detalle.campania.modoResultado === 'CLASIFICACION';
+        this.accionCierre(`/campanias/${this.detalle.campania.id}/ganadores/proponer`, undefined,
+            clasif ? 'Clasificados propuestos. Revisalos y publicalos.' : 'Ganadores propuestos. Revisalos y publicalos.');
     },
 
     publicarGanadores() {
         const c = this.detalle.campania;
-        if (!confirm(`¿Publicar los ganadores? Al publicar, cada ganador recibe el aviso y empieza a correr su plazo para reclamar. ' ${c.diasParaReclamar} días para reclamar. No se puede deshacer.`)) return;
-        this.accionCierre(`/campanias/${c.id}/ganadores/publicar`, undefined, 'Ganadores publicados');
+        const clasif = c.modoResultado === 'CLASIFICACION';
+        const pregunta = clasif
+            ? `¿Publicar los clasificados? Se muestran en la landing${c.avisarClasificados ? ' y cada uno recibe un mail' : ' (sin mails)'}. No se puede deshacer.`
+            : `¿Publicar los ganadores? Se muestran en la landing, cada ganador recibe el aviso y tiene ${c.diasParaReclamar} días para reclamar. No se puede deshacer.`;
+        if (!confirm(pregunta)) return;
+        this.accionCierre(`/campanias/${c.id}/ganadores/publicar`, undefined, clasif ? 'Clasificados publicados' : 'Ganadores publicados');
+    },
+
+    // Lista de ganadores o clasificados para el organizador (por ejemplo, para el sorteo final).
+    descargarLista() {
+        const c = this.detalle.campania;
+        const lista = this.ultimaLista || [];
+        if (!lista.length) return;
+        const rol = { GANADOR: 'Ganador/a', SUPLENTE: 'Suplente', CLASIFICADO: 'Clasificado/a' };
+        const celda = x => {
+            let t = String(x == null ? '' : x);
+            if (/^[=+\-@]/.test(t)) t = "'" + t;   // que Excel no lo tome como fórmula
+            return '"' + t.replace(/"/g, '""') + '"';
+        };
+        const filas = [['Puesto', 'Nombre', 'Email', 'Rol', 'Estado', 'Cuenta de Cinemarketer']]
+            .concat(lista.map(g => [g.puesto, g.nombre, g.email, rol[g.rol] || g.rol,
+                (this.ESTADOS_GANADOR[g.estado] || {}).texto || g.estado, g.conCuenta ? 'Sí' : 'No']));
+        const csv = '\ufeff' + filas.map(f => f.map(celda).join(';')).join('\r\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = `${c.slug || 'campania'}-${c.modoResultado === 'CLASIFICACION' ? 'clasificados' : 'ganadores'}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
 
     descalificar(participanteId) {
@@ -1191,6 +1251,7 @@ var adminJuegos = window.adminJuegos || {
             .jg-acceso-opcion small { color:#6b7280; font-size:0.78rem; line-height:1.4; }
             .jg-check { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:0.86rem; color:#374151; cursor:pointer; }
             .jg-check[hidden] { display:none; }
+            .jg-solo-premio[hidden], .jg-solo-clasif[hidden] { display:none !important; }
             .jg-badge { display:inline-block; border-radius:999px; padding:3px 10px; font-size:0.75rem; font-weight:700; white-space:nowrap; }
             .jg-tabla-wrap { overflow-x:auto; background:#fff; border-radius:12px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
             .jg-tabla { width:100%; border-collapse:collapse; font-size:0.88rem; }
