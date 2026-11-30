@@ -620,7 +620,7 @@
     async function jugar() {
         abrirJuego('<div class="act-juego-centro"><i class="fas fa-spinner fa-spin"></i></div>');
         try {
-            const partida = await pedir(rutaJuego('iniciar'), { method: 'POST' });
+            const partida = await pedir(rutaJuego('iniciar'), { method: 'POST', sinToken: sinRegistro() });
             mostrarPartida(partida);
         } catch (e) {
             if (e.status === 401 && sinRegistro()) { olvidarParticipante(); salirDelJuegoSinPreguntar(); abrirAnotarse(); return; }
@@ -711,7 +711,7 @@
         let r;
         try {
             r = await pedir(rutaJuego('responder'), {
-                method: 'POST', body: { preguntaId, opcion }
+                method: 'POST', sinToken: sinRegistro(), body: { preguntaId, opcion }
             });
         } catch (e) {
             // Puede pasar si se respondió desde otra pestaña: se retoma desde el servidor.
@@ -791,7 +791,7 @@
     async function reclamar(boton) {
         boton.disabled = true;
         try {
-            await pedir(rutaJuego('reclamar'), { method: 'POST' });
+            await pedir(rutaJuego('reclamar'), { method: 'POST', sinToken: sinRegistro() });
             aviso(`¡Listo! Te escribimos ${sinRegistro() ? 'al email que cargaste' : 'al mail de tu cuenta'} para coordinar la entrega.`);
             cargar();
         } catch (e) {
