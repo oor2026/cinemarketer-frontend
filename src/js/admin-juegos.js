@@ -561,10 +561,11 @@ var adminJuegos = window.adminJuegos || {
             <div class="jg-barra">
                 <button type="button" class="admin-btn-primary" onclick="adminJuegos.abrirPregunta(null)"><i class="fas fa-plus"></i> Nueva pregunta</button>
                 <button type="button" class="admin-btn-secondary" onclick="adminJuegos.abrirTmdb()"><i class="fas fa-wand-magic-sparkles"></i> Generar desde TMDb</button>
+                <button type="button" class="admin-btn-secondary" onclick="adminJuegos.abrirImportar()"><i class="fas fa-file-excel"></i> Subir Excel</button>
             </div>` : '';
 
         if (!this.preguntas.length) {
-            panel.innerHTML = barra + '<div class="jg-vacio">El banco está vacío. Cargá preguntas a mano o generalas desde TMDb.</div>';
+            panel.innerHTML = barra + '<div class="jg-vacio">El banco está vacío. Cargá preguntas a mano, subilas desde un Excel o generalas desde TMDb.</div>';
             return;
         }
         panel.innerHTML = barra + `<div class="jg-preguntas">${this.preguntas.map(p => {
@@ -736,6 +737,254 @@ var adminJuegos = window.adminJuegos || {
     resultadosTmdb: [],
     _busquedaTimer: null,
     _busquedaN: 0,
+
+    // ------------------------------------------
+    // SUBIR PREGUNTAS DESDE UN EXCEL (.xlsx, .xls, .ods o .csv)
+    // Columnas: Pregunta · Opción 1 · Opción 2 · Opción 3 · Opción 4 · Correcta · Imagen (link)
+    // Se leen en el navegador y se guardan con el mismo endpoint de lotes que usa TMDb.
+    // ------------------------------------------
+    XLSX_URL: 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
+    MAX_FILAS_EXCEL: 500,
+
+    cargarXlsx() {
+        if (window.XLSX) return Promise.resolve(window.XLSX);
+        if (!this._xlsxPromesa) {
+            this._xlsxPromesa = new Promise((ok, mal) => {
+                const s = document.createElement('script');
+                s.src = this.XLSX_URL;
+                s.onload = () => window.XLSX ? ok(window.XLSX) : mal(new Error('No se pudo cargar el lector de Excel'));
+                s.onerror = () => { this._xlsxPromesa = null; mal(new Error('No se pudo cargar el lector de Excel. Revisá la conexión.')); };
+                document.head.appendChild(s);
+            });
+        }
+        return this._xlsxPromesa;
+    },
+
+    abrirImportar() {
+        const c = this.detalle.campania;
+        this.importacion = null;
+        let modal = document.getElementById('jgModalImportar');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'jgModalImportar';
+            modal.className = 'jg-modal-overlay';
+            document.body.appendChild(modal);
+        }
+        const dias = this.detalle.tandas && this.detalle.tandas.dias ? this.detalle.tandas.dias.length : 0;
+        const necesarias = dias * (c.preguntasPorDia || 0);
+        modal.innerHTML = `
+            <div class="jg-modal jg-modal-ancho" role="dialog" aria-modal="true" aria-labelledby="jgImpTitulo">
+                <div class="jg-modal-cab"><h3 id="jgImpTitulo">Subir preguntas desde un Excel</h3>
+                    <button type="button" class="jg-modal-cerrar" aria-label="Cerrar" onclick="adminJuegos.cerrarModal('jgModalImportar')"><i class="fas fa-times"></i></button></div>
+                <div class="jg-modal-cuerpo">
+                    <p class="jg-ayuda">Una pregunta por fila, con estas columnas (la primera fila son los títulos):</p>
+                    <div class="jg-tabla-wrap"><table class="jg-tabla jg-imp-columnas">
+                        <thead><tr><th>Pregunta</th><th>Opción 1</th><th>Opción 2</th><th>Opción 3</th><th>Opción 4</th><th>Correcta</th><th>Imagen (link)</th></tr></thead>
+                        <tbody><tr><td>Obligatoria</td><td>Obligatoria</td><td>Obligatoria</td><td>Opcional</td><td>Opcional</td><td>Número (1 a 4) o el texto de la opción</td><td>Opcional</td></tr></tbody>
+                    </table></div>
+                    <p class="jg-ayuda">El orden de las opciones no importa: en el juego se mezclan para cada persona. ${necesarias ? `Esta campaña necesita <strong>${necesarias}</strong> preguntas (${dias} días × ${Number(c.preguntasPorDia)}); hoy hay <strong>${this.preguntas.length}</strong> en el banco.` : ''}</p>
+                    <div class="jg-imp-botones">
+                        <button type="button" class="admin-btn-secondary jg-btn-chico" onclick="adminJuegos.descargarPlantilla()"><i class="fas fa-download"></i> Descargar plantilla</button>
+                        <label class="admin-btn-primary jg-btn-chico jg-subir"><i class="fas fa-file-arrow-up"></i> Elegir archivo
+                            <input type="file" accept=".xlsx,.xls,.ods,.csv" hidden onchange="adminJuegos.leerExcel(this)"></label>
+                        <span class="jg-tenue" id="jgImpArchivo"></span>
+                    </div>
+                    <div id="jgImpVista"></div>
+                    <div id="jgImpError" class="jg-error" role="alert"></div>
+                </div>
+                <div class="jg-modal-pie">
+                    <button type="button" class="admin-btn-secondary" onclick="adminJuegos.cerrarModal('jgModalImportar')">Cancelar</button>
+                    <button type="button" class="admin-btn-primary" id="jgImpBtn" disabled onclick="adminJuegos.importarPreguntas()"><i class="fas fa-plus"></i> Agregar preguntas</button>
+                </div>
+            </div>`;
+        modal.classList.add('abierto');
+        this.cargarXlsx().catch(() => { /* se reintenta al elegir el archivo */ });
+    },
+
+    async descargarPlantilla() {
+        try {
+            const XLSX = await this.cargarXlsx();
+            const filas = [
+                ['Pregunta', 'Opción 1', 'Opción 2', 'Opción 3', 'Opción 4', 'Correcta', 'Imagen (link)'],
+                ['¿Quién dirigió "Relatos salvajes"?', 'Damián Szifron', 'Juan José Campanella', 'Lucrecia Martel', 'Pablo Trapero', 1, ''],
+                ['¿En qué año se estrenó "Nueve reinas"?', '1998', '2000', '2004', '', '2000', '']
+            ];
+            const hoja = XLSX.utils.aoa_to_sheet(filas);
+            hoja['!cols'] = [{ wch: 48 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 12 }, { wch: 30 }];
+            const libro = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(libro, hoja, 'Preguntas');
+            XLSX.writeFile(libro, 'plantilla-preguntas.xlsx');
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+    },
+
+    async leerExcel(input) {
+        const archivo = input.files && input.files[0];
+        input.value = '';
+        if (!archivo) return;
+        const error = document.getElementById('jgImpError');
+        const vista = document.getElementById('jgImpVista');
+        error.textContent = '';
+        document.getElementById('jgImpArchivo').textContent = archivo.name;
+        document.getElementById('jgImpBtn').disabled = true;
+        this.importacion = null;
+        if (archivo.size > 5 * 1024 * 1024) { error.textContent = 'El archivo pesa más de 5 MB.'; vista.innerHTML = ''; return; }
+        vista.innerHTML = '<div class="jg-vacio"><i class="fas fa-spinner fa-spin"></i> Leyendo el archivo...</div>';
+        let filas;
+        try {
+            const XLSX = await this.cargarXlsx();
+            const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+            const hoja = libro.Sheets[libro.SheetNames[0]];
+            filas = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '', raw: false, blankrows: true });
+        } catch (e) {
+            vista.innerHTML = '';
+            error.textContent = 'No pudimos leer el archivo. Tiene que ser un Excel (.xlsx o .xls), .ods o .csv.';
+            return;
+        }
+        this.importacion = this.analizarFilas(filas);
+        this.renderImportacion();
+    },
+
+    // Convierte las filas del archivo en preguntas listas para guardar, con el motivo de las que no sirven.
+    analizarFilas(filas) {
+        const norma = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const texto = t => String(t == null ? '' : t).trim().replace(/\s+/g, ' ');
+        // Primera fila con algo: los títulos. Se buscan por nombre; si no se reconocen, se usa el orden A..G.
+        let iTitulos = filas.findIndex(f => f.some(x => texto(x) !== ''));
+        if (iTitulos < 0) return { items: [], aviso: 'El archivo está vacío.' };
+        const titulos = filas[iTitulos].map(norma);
+        const buscar = (...nombres) => titulos.findIndex(t => nombres.some(n => t === n || t.startsWith(n)));
+        let col = {
+            pregunta: buscar('pregunta', 'texto'),
+            op: [1, 2, 3, 4].map(n => buscar(`opcion ${n}`, `opcion${n}`, `respuesta ${n}`)),
+            correcta: buscar('correcta', 'respuesta correcta', 'correct'),
+            imagen: buscar('imagen', 'link', 'url')
+        };
+        let aviso = '';
+        if (col.pregunta < 0 || col.op[0] < 0 || col.op[1] < 0 || col.correcta < 0) {
+            const pareceTitulo = titulos.some(t => t.includes('pregunta') || t.includes('opcion'));
+            col = { pregunta: 0, op: [1, 2, 3, 4], correcta: 5, imagen: 6 };
+            if (!pareceTitulo) iTitulos -= 1; // no había fila de títulos: la primera ya es una pregunta
+            aviso = 'No reconocimos todos los títulos de las columnas: se leyeron en orden (A: pregunta, B a E: opciones, F: correcta, G: imagen).';
+        }
+        const existentes = new Set(this.preguntas.map(p => norma(p.texto)));
+        const vistas = new Set();
+        const items = [];
+        for (let i = iTitulos + 1; i < filas.length; i++) {
+            const f = filas[i] || [];
+            const celda = k => (k >= 0 ? texto(f[k]) : '');
+            const pregunta = celda(col.pregunta);
+            const opcionesCrudas = col.op.map(celda);
+            if (!pregunta && opcionesCrudas.every(o => !o) && !celda(col.correcta)) continue; // fila vacía
+            const opciones = opcionesCrudas.filter(o => o);
+            const correctaCruda = celda(col.correcta);
+            const imagen = celda(col.imagen);
+            const item = { fila: i + 1, pregunta, opciones, opcionesCrudas, correctaCruda, imagen, error: null, indice: null };
+            // La correcta: un número (de la columna Opción 1 a 4) o el texto de una de las opciones.
+            let elegida = null;
+            if (/^[1-4]$/.test(correctaCruda.replace(/\.0+$/, ''))) {
+                elegida = opcionesCrudas[Number(correctaCruda.replace(/\.0+$/, '')) - 1] || null;
+                if (!elegida) item.error = `La correcta es la opción ${correctaCruda}, pero esa columna está vacía`;
+            } else if (correctaCruda) {
+                elegida = opciones.find(o => norma(o) === norma(correctaCruda)) || null;
+                if (!elegida) item.error = `"${correctaCruda}" no coincide con ninguna opción`;
+            }
+            const repetidas = new Set();
+            if (!item.error) {
+                if (!pregunta) item.error = 'Falta la pregunta';
+                else if (pregunta.length > 400) item.error = 'La pregunta supera los 400 caracteres';
+                else if (opciones.length < 2) item.error = 'Tiene que tener al menos 2 opciones';
+                else if (opciones.some(o => o.length > 200)) item.error = 'Una opción supera los 200 caracteres';
+                else if (opciones.some(o => { const k = norma(o); if (repetidas.has(k)) return true; repetidas.add(k); return false; })) item.error = 'Hay opciones repetidas';
+                else if (!correctaCruda) item.error = 'Falta indicar la correcta';
+                else if (imagen && !/^https:\/\/\S+$/i.test(imagen)) item.error = 'La imagen tiene que ser un link que empiece con https://';
+                else if (existentes.has(norma(pregunta))) item.error = 'Ya está en el banco de esta campaña';
+                else if (vistas.has(norma(pregunta))) item.error = 'Está repetida en el archivo';
+            }
+            if (!item.error) {
+                item.indice = opciones.indexOf(elegida) + 1;
+                vistas.add(norma(pregunta));
+            }
+            items.push(item);
+        }
+        if (items.length > this.MAX_FILAS_EXCEL) {
+            return { items: [], aviso: `El archivo tiene ${items.length} preguntas: se pueden subir hasta ${this.MAX_FILAS_EXCEL} por vez.` };
+        }
+        if (!items.length) aviso = aviso || 'No encontramos preguntas en el archivo.';
+        return { items, aviso };
+    },
+
+    renderImportacion() {
+        const vista = document.getElementById('jgImpVista');
+        const boton = document.getElementById('jgImpBtn');
+        const { items, aviso } = this.importacion || { items: [] };
+        const buenas = items.filter(x => !x.error);
+        const malas = items.length - buenas.length;
+        boton.disabled = !buenas.length;
+        boton.innerHTML = `<i class="fas fa-plus"></i> Agregar ${buenas.length} ${buenas.length === 1 ? 'pregunta' : 'preguntas'}`;
+        if (!items.length) {
+            vista.innerHTML = aviso ? `<div class="jg-vacio">${this.esc(aviso)}</div>` : '';
+            return;
+        }
+        // Primero las que tienen problemas, para que se vean.
+        const orden = items.slice().sort((a, b) => (a.error ? 0 : 1) - (b.error ? 0 : 1) || a.fila - b.fila);
+        vista.innerHTML = `
+            ${aviso ? `<p class="jg-texto-alerta">${this.esc(aviso)}</p>` : ''}
+            <p class="jg-imp-resumen"><strong>${buenas.length}</strong> listas para agregar${malas ? ` · <span class="jg-texto-alerta">${malas} con problemas (no se agregan)</span>` : ''}</p>
+            <div class="jg-tabla-wrap jg-imp-vista"><table class="jg-tabla">
+                <thead><tr><th>Fila</th><th>Pregunta</th><th>Opciones (en negrita, la correcta)</th><th>Estado</th></tr></thead>
+                <tbody>${orden.map(x => `
+                    <tr class="${x.error ? 'jg-descalificado' : ''}">
+                        <td>${Number(x.fila)}</td>
+                        <td>${this.esc(x.pregunta || '—')}${x.imagen ? ' <i class="fas fa-image jg-tenue" title="Con imagen"></i>' : ''}</td>
+                        <td>${x.opciones.map((o, k) => (x.indice === k + 1 ? `<strong>${this.esc(o)}</strong>` : this.esc(o))).join(' · ') || '—'}</td>
+                        <td>${x.error ? `<span class="jg-texto-alerta">${this.esc(x.error)}</span>` : '<span class="jg-imp-ok"><i class="fas fa-check"></i> Lista</span>'}</td>
+                    </tr>`).join('')}</tbody>
+            </table></div>`;
+    },
+
+    async importarPreguntas() {
+        const c = this.detalle.campania;
+        const buenas = (this.importacion ? this.importacion.items : []).filter(x => !x.error);
+        if (!buenas.length) return;
+        const boton = document.getElementById('jgImpBtn');
+        const error = document.getElementById('jgImpError');
+        boton.disabled = true;
+        error.textContent = '';
+        let guardadas = 0;
+        const problemas = [];
+        // De a 100: es el máximo que acepta el back por pedido.
+        for (let i = 0; i < buenas.length; i += 100) {
+            const tanda = buenas.slice(i, i + 100);
+            boton.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Guardando ${Math.min(i + 100, buenas.length)} de ${buenas.length}...`;
+            try {
+                const r = await this.pedir(`/campanias/${c.id}/preguntas/lote`, {
+                    method: 'POST',
+                    body: tanda.map(x => ({
+                        texto: x.pregunta, imagenUrl: x.imagen || null, opciones: x.opciones,
+                        indiceCorrecta: x.indice, origen: 'MANUAL', referenciaTmdb: null
+                    }))
+                });
+                guardadas += r.guardadas;
+                (r.errores || []).forEach(msg => {
+                    const m = /^Pregunta (\d+): (.*)$/.exec(msg);
+                    problemas.push(m ? `Fila ${tanda[Number(m[1]) - 1].fila}: ${m[2]}` : msg);
+                });
+            } catch (e) {
+                problemas.push(`Filas ${tanda[0].fila} a ${tanda[tanda.length - 1].fila}: ${e.message}`);
+            }
+        }
+        if (guardadas) this.aviso(`Se agregaron ${guardadas} ${guardadas === 1 ? 'pregunta' : 'preguntas'} al banco`, 'success');
+        if (problemas.length) {
+            error.innerHTML = `No se agregaron ${problemas.length === 1 ? 'una pregunta' : problemas.length + ' preguntas'}:<br>${problemas.map(p => this.esc(p)).join('<br>')}`;
+            boton.innerHTML = '<i class="fas fa-check"></i> Listo';
+            await this.verDetalle(c.id, 'preguntas');
+            return;
+        }
+        this.cerrarModal('jgModalImportar');
+        await this.verDetalle(c.id, 'preguntas');
+    },
 
     abrirTmdb() {
         this.candidatas = [];
@@ -1321,6 +1570,11 @@ var adminJuegos = window.adminJuegos || {
             .jg-modal-overlay.abierto { display:flex; }
             .jg-modal { background:#fff; border-radius:16px; width:100%; max-width:600px; max-height:92vh; display:flex; flex-direction:column; }
             .jg-modal-ancho { max-width:860px; }
+            .jg-imp-columnas td, .jg-imp-columnas th { font-size:0.78rem; white-space:normal; }
+            .jg-imp-botones { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:12px 0; }
+            .jg-imp-resumen { margin:10px 0 6px; font-size:0.9rem; }
+            .jg-imp-vista { max-height:46vh; overflow:auto; }
+            .jg-imp-ok { color:#047857; font-weight:600; white-space:nowrap; }
             .jg-modal-cab { background:#1a3a6b; color:#fff; padding:1rem 1.25rem; display:flex; align-items:center; justify-content:space-between; border-radius:16px 16px 0 0; }
             .jg-modal-cab h3 { margin:0; font-size:1rem; }
             .jg-modal-cerrar { background:rgba(255,255,255,0.2); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer; }
