@@ -311,15 +311,30 @@ function mostrarPanelActivo(data) {
     if (activo)    activo.style.display    = 'flex';
     if (cancelado) cancelado.style.display = 'none';
 
-    // Fecha de próxima renovación
+    // Pago único anual: no tiene suscripción recurrente en Mercado Pago (sin
+    // preapproval) ni próximo débito, solo una fecha de fin.
+    const esAnual = !data.mpPreapprovalId && !data.nextBillingDate && !!data.endDate;
+
+    const tipoEl       = document.getElementById('premiumTipo');
+    const etiquetaEl   = document.getElementById('premiumRenovacionLabel');
     const renovacionEl = document.getElementById('premiumRenovacion');
-    if (renovacionEl && data.nextBillingDate) {
-        const fecha = new Date(data.nextBillingDate);
-        renovacionEl.textContent = fecha.toLocaleDateString('es-AR', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric'
-        });
+    const btnCancelar  = document.getElementById('btnCancelarPremium');
+    const notaAnual    = document.getElementById('premiumAnualNota');
+
+    if (tipoEl)      tipoEl.textContent     = esAnual ? 'Anual' : 'Mensual';
+    if (etiquetaEl)  etiquetaEl.textContent = esAnual ? 'Vence el' : 'Próxima renovación';
+    if (btnCancelar) btnCancelar.style.display = esAnual ? 'none' : '';
+    if (notaAnual)   notaAnual.style.display   = esAnual ? '' : 'none';
+
+    const fechaMostrar = esAnual ? data.endDate : data.nextBillingDate;
+    if (renovacionEl) {
+        renovacionEl.textContent = fechaMostrar
+            ? new Date(fechaMostrar).toLocaleDateString('es-AR', {
+                day: 'numeric',
+                month: esAnual ? 'long' : 'short',
+                year: 'numeric'
+            })
+            : '—';
     }
 }
 
