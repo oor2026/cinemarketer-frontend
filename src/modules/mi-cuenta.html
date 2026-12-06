@@ -107,14 +107,14 @@
             <div class="premium-activo-rows">
                 <div class="premium-activo-row">
                     <span class="pa-label">Tipo</span>
-                    <span class="pa-value">Mensual</span>
+                    <span class="pa-value" id="premiumTipo">Mensual</span>
                 </div>
                 <div class="premium-activo-row">
                     <span class="pa-label">Medio de pago</span>
                     <span class="pa-value">Mercado Pago</span>
                 </div>
                 <div class="premium-activo-row">
-                    <span class="pa-label">Próxima renovación</span>
+                    <span class="pa-label" id="premiumRenovacionLabel">Próxima renovación</span>
                     <span class="pa-value" id="premiumRenovacion">—</span>
                 </div>
             </div>
@@ -135,7 +135,10 @@
                     <span class="premium-check blue"></span>Sorteos gratuitos activos
                 </div>
             </div>
-            <button class="btn-cancelar-suscripcion" onclick="window.abrirCancelarSuscripcion()">
+            <p id="premiumAnualNota" style="display:none; text-align:center; font-size:0.85rem; color:#6b6f7a; margin:0.75rem 0 0;">
+                Pago único por un año, sin renovación automática.
+            </p>
+            <button class="btn-cancelar-suscripcion" id="btnCancelarPremium" onclick="window.abrirCancelarSuscripcion()">
                 Cancelar suscripción
             </button>
         </div>
