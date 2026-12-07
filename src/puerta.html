@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Puerta — Cinemarketer</title>
+    <link rel="icon" type="image/png" href="assets/images/favicon.png">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; background: #0d0e1a; color: #fff;
+               font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; flex-direction: column; }
+        header { padding: 14px 16px; display: flex; align-items: center; gap: 12px; background: #15172b; }
+        header img { height: 36px; border-radius: 6px; background: #fff; padding: 2px; }
+        header h1 { font-size: 1.05rem; margin: 0; }
+        header small { color: #9aa0c3; display: block; font-weight: 400; }
+        main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 14px; }
+        #lector { width: 100%; max-width: 420px; border-radius: 14px; overflow: hidden; background: #000; }
+        #estado { color: #9aa0c3; font-size: .95rem; text-align: center; }
+        #resultado { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+                     justify-content: center; text-align: center; padding: 24px; z-index: 10; }
+        #resultado.ok { background: #0f7a3d; } #resultado.ya { background: #b7791f; } #resultado.mal { background: #b3261e; }
+        #resultado .foto { width: 110px; height: 110px; border-radius: 50%; object-fit: cover; background: #ffffff33;
+                           display: flex; align-items: center; justify-content: center; font-size: 2.6rem; margin-bottom: 14px; }
+        #resultado h2 { margin: 0 0 6px; font-size: 1.7rem; }
+        #resultado p { margin: 4px 0; font-size: 1.05rem; opacity: .95; }
+        #resultado .grande { font-size: 1.25rem; font-weight: 700; }
+        #error { color: #ff8a80; text-align: center; padding: 24px; display: none; }
+        #elegir { position: fixed; inset: 0; background: #0d0e1aee; display: none; flex-direction: column;
+          align-items: center; justify-content: center; padding: 20px; z-index: 11; text-align: center; }
+        #elegir h2 { margin: 0 0 4px; font-size: 1.3rem; }
+        #elegir p { margin: 0 0 14px; color: #9aa0c3; }
+        .opcion { width: 100%; max-width: 380px; background: #1d2040; border: 2px solid transparent; color: #fff;
+                  border-radius: 12px; padding: 14px; margin-bottom: 10px; font-size: 1.05rem; text-align: left; cursor: pointer; }
+        .opcion.sel { border-color: #4cd47a; background: #1d3a2c; }
+        .opcion b { display: block; font-size: 1.25rem; }
+        .acciones { display: flex; gap: 10px; width: 100%; max-width: 380px; margin-top: 6px; }
+        .acciones button { flex: 1; padding: 14px; border-radius: 12px; border: 0; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+        #btnConfirmar { background: #4cd47a; color: #0d0e1a; } #btnConfirmar:disabled { opacity: .4; }
+        #btnCancelar { background: #3a3d63; color: #fff; }
+    </style>
+</head>
+<body>
+<header>
+    <img id="logo" alt="" style="display:none;">
+    <h1 id="cine">Puerta<small>Escaneo de credenciales</small></h1>
+</header>
+<main>
+    <div id="lector"></div>
+    <div id="estado">Pedile a la persona que muestre su credencial de Cinemarketer.</div>
+    <div id="error"></div>
+</main>
+<div id="resultado"></div>
+<div id="elegir"></div>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+    const clave = new URLSearchParams(location.search).get('k');
+    let ocupado = false;
+    let ultimo = { texto: null, hora: 0 };
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function fallo(msg) {
+        $('lector').style.display = 'none';
+        $('estado').style.display = 'none';
+        $('error').style.display = 'block';
+        $('error').textContent = msg;
+    }
+
+    async function iniciar() {
+        if (!clave) return fallo('Falta la clave del cine en el enlace.');
+        try {
+            const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
+            if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
+            const info = await r.json();
+            $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
+            if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
+        } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.'); }
+
+        const lector = new Html5Qrcode('lector');
+        try {
+            await lector.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } },
+                texto => alEscanear(texto), () => {});
+        } catch (e) {
+            fallo('No se pudo abrir la cámara. Dale permiso al navegador para usarla y volvé a abrir esta página.');
+        }
+    }
+
+    function tokenDe(texto) {
+        try { return new URL(texto).searchParams.get('t'); } catch (e) { return null; }
+    }
+
+    async function alEscanear(texto) {
+        const ahora = Date.now();
+        if (ocupado || (texto === ultimo.texto && ahora - ultimo.hora < 6000)) return;
+        ultimo = { texto, hora: ahora };
+        const t = tokenDe(texto);
+        if (!t) return mostrar({ estado: 'INVALIDA', mensaje: 'Este código no es una credencial de Cinemarketer.' });
+        ocupado = true;
+        enviar(t, null);
+    }
+
+    async function enviar(t, funcionId) {
+        try {
+            const r = await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ k: clave, t, f: funcionId == null ? null : String(funcionId) })
+            });
+            const d = await r.json();
+            if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
+            else mostrar(d);
+        } catch (e) {
+            mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
+        }
+    }
+
+    // Varias funciones en ventana: el boletero elige la correspondiente y confirma.
+    let eleccion = null;
+    function mostrarOpciones(d, t) {
+        eleccion = null;
+        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
+        $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>¿A qué función entra?</p>
+            ${d.opciones.map(o => `<button class="opcion" data-id="${o.id}"><b>${esc(o.horario)}</b>${esc(o.pelicula)}</button>`).join('')}
+            <div class="acciones"><button id="btnCancelar">Cancelar</button><button id="btnConfirmar" disabled>Confirmar</button></div>`;
+        $('elegir').style.display = 'flex';
+        $('elegir').querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+            $('elegir').querySelectorAll('.opcion').forEach(x => x.classList.remove('sel'));
+            b.classList.add('sel');
+            eleccion = Number(b.dataset.id);
+            $('btnConfirmar').disabled = false;
+        });
+        $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; ocupado = false; };
+        $('btnConfirmar').onclick = () => {
+            if (eleccion == null) return;
+            $('elegir').style.display = 'none';
+            enviar(t, eleccion);
+        };
+    }
+
+    function mostrar(d) {
+        const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
+        const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
+        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
+                               : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
+        $('resultado').className = clase;
+        $('resultado').innerHTML = `${foto}<h2>${titulo}</h2>
+            ${d.nombre ? `<p class="grande">${esc(d.nombre)}</p>` : ''}
+            ${d.pelicula ? `<p>${esc(d.pelicula)} · ${esc(d.horario)}</p>` : ''}
+            <p>${esc(d.mensaje)}</p>
+            ${d.visitasEnElCine ? `<p>Lleva ${d.visitasEnElCine} ${d.visitasEnElCine === 1 ? 'visita' : 'visitas'} en este cine.</p>` : ''}`;
+        $('resultado').style.display = 'flex';
+        if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
+        setTimeout(() => { $('resultado').style.display = 'none'; ocupado = false; }, 3000);
+    }
+
+    iniciar();
+</script>
+</body>
+</html>

@@ -5463,6 +5463,7 @@ window._buscadorTipoContenido = 'pelicula'; // default al abrir cada Nivel 2
 // Palermo" contiene "Cinemark") — mismo criterio que ya usa el backend
 // para derivar la cadena.
 window._buscadorLogoParaCine = function(nombreCine) {
+    if (window._LOGOS_PROPIOS && window._LOGOS_PROPIOS[nombreCine]) return window._LOGOS_PROPIOS[nombreCine];
     if (CADENA_LOGOS[nombreCine]) return CADENA_LOGOS[nombreCine];
     const normalizar = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const nombreNorm = normalizar(nombreCine);
@@ -5529,6 +5530,18 @@ var CADENA_LOGOS = {
     'Centro Cultural Florencio Constantino': 'assets/images/cadenas/florencioconstantino.png',
     'Cine Teatro Tapalqué': 'assets/images/cadenas/tapalque.png',
 };
+
+
+// Logos de los cines cargados a mano (cartelera propia): nombre del cine → URL. Los sube el admin.
+window._LOGOS_PROPIOS = window._LOGOS_PROPIOS || {};
+(function cargarLogosPropios() {
+    const token = localStorage.getItem('token');
+    if (!token || typeof CONFIG === 'undefined') return;
+    fetch(`${CONFIG.API_URL}/cartelera/logos-propios`, { headers: { 'Authorization': `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : {})
+        .then(m => { window._LOGOS_PROPIOS = m || {}; })
+        .catch(() => {});
+})();
 
 // Agendadecine agrupa algunas cadenas con el nombre de la empresa dueña y no con
 // el que conoce el usuario (ej. los Showcase figuran como "NAI"). Esto es lo que
@@ -8712,7 +8725,7 @@ var BUSCADOR_SAGAS = [
 
                     // Mismo catálogo que usa Configuración > Mi Cuenta.
                     var LOCALIDADES_CARTELERA = {
-                        'buenos-aires': ['La Plata','Mar del Plata','Bahía Blanca','Quilmes','Lanús','Lomas de Zamora','Almirante Brown','Berazategui','Florencio Varela','Tigre','San Isidro','Vicente López','General San Martín','Tres de Febrero','Morón','Hurlingham','Ituzaingó','Merlo','Moreno','General Rodríguez','Luján','Campana','Zárate','San Nicolás','Tandil','Azul','Olavarría','Necochea','Junín','Pergamino','Pehuajó','Trenque Lauquen','Chivilcoy','Mercedes','Lobos','Chascomús','Dolores','Pinamar','Villa Gesell','Miramar'],
+                        'buenos-aires': ['La Plata','Mar del Plata','Bahía Blanca','Quilmes','Lanús','Lomas de Zamora','Almirante Brown','Berazategui','Florencio Varela','Tigre','San Isidro','Vicente López','General San Martín','Tres de Febrero','Morón','Hurlingham','Ituzaingó','Merlo','Moreno','General Rodríguez','Luján','Campana','Zárate','San Nicolás','Tandil','Azul','Olavarría','Necochea','Junín','Pergamino','Pehuajó','Rojas','Trenque Lauquen','Chivilcoy','Mercedes','Lobos','Chascomús','Dolores','Pinamar','Villa Gesell','Miramar'],
                         'cordoba': ['Córdoba','Villa Carlos Paz','Río Cuarto','San Francisco','Villa María','Alta Gracia','Jesús María','Bell Ville','Río Tercero','Cosquín','La Falda','Cruz del Eje','Laboulaye','Marcos Juárez','Villa Dolores'],
                         'santa-fe': ['Rosario','Santa Fe','Rafaela','Venado Tuerto','Santo Tomé','Reconquista','Villa Constitución','Casilda','Cañada de Gómez','Esperanza','Las Rosas','Firmat'],
                         'mendoza': ['Mendoza','San Rafael','Godoy Cruz','Luján de Cuyo','Maipú','Guaymallén','Las Heras','Rivadavia','General Alvear','Malargüe','Tunuyán'],
