@@ -1,0 +1,351 @@
+// ==============================================
+// admin-cartelera-propia.js — cines cargados a mano (sin agendadecine)
+// ==============================================
+const adminCarteleraPropia = (() => {
+    const API = () => `${CONFIG.API_URL}/admin/cartelera-propia`;
+    const H = () => ({ 'Authorization': `Bearer ${localStorage.getItem('token')}` });
+    const HJ = () => ({ ...H(), 'Content-Type': 'application/json' });
+
+    const st = { cines: [], peliculas: [], cine: null, desde: null };
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const iso = d => d.toISOString().slice(0, 10);
+    const lunesDe = d => { const x = new Date(d); x.setHours(12, 0, 0, 0); const w = (x.getDay() + 6) % 7; x.setDate(x.getDate() - w); return x; };
+    const sumar = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+    const css = 'padding:.55rem .7rem;border:1px solid #d0d7e2;border-radius:8px;font-size:.9rem;width:100%;box-sizing:border-box;';
+    const btn = 'background:#1a3a6b;color:#fff;border:0;border-radius:8px;padding:.55rem 1rem;cursor:pointer;font-weight:600;';
+    const btn2 = 'background:#eef2f9;color:#1a3a6b;border:0;border-radius:8px;padding:.45rem .8rem;cursor:pointer;';
+    const card = 'background:#fff;border:1px solid #e3e8f0;border-radius:12px;padding:1.1rem;margin-bottom:1rem;';
+
+    async function api(path, opts = {}) {
+        const r = await fetch(API() + path, { ...opts });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'Error');
+        return data;
+    }
+
+    async function init() {
+        try {
+            [st.cines, st.peliculas] = await Promise.all([
+                api('/cines', { headers: H() }),
+                api('/peliculas', { headers: H() })
+            ]);
+            if (!st.cine && st.cines.length) st.cine = st.cines[0].id;
+            if (!st.desde) st.desde = lunesDe(new Date());
+            await render();
+        } catch (e) { document.getElementById('cpContenido').innerHTML = `<p>${esc(e.message)}</p>`; }
+    }
+
+    const cineActual = () => st.cines.find(c => c.id === st.cine);
+
+    async function render() {
+        const el = document.getElementById('cpContenido');
+        const c = cineActual();
+        let html = `<div style="${card}"><div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;">
+            <select id="cpCineSel" style="${css}max-width:320px;" onchange="adminCarteleraPropia.elegirCine(this.value)">
+              ${st.cines.map(x => `<option value="${x.id}" ${x.id === st.cine ? 'selected' : ''}>${esc(x.name)} — ${esc(x.city)}</option>`).join('')}
+              ${st.cines.length ? '' : '<option>(sin cines cargados)</option>'}
+            </select>
+            <button style="${btn}" onclick="adminCarteleraPropia.formCine(null)"><i class="fas fa-plus"></i> Nuevo cine</button>
+            ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.formCine(${c.id})"><i class="fas fa-pen"></i> Editar cine y precios</button>` : ''}
+            ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.enlacePuerta(false)"><i class="fas fa-door-open"></i> Enlace de puerta</button>` : ''}
+          </div>
+          ${c ? `<p style="margin:.7rem 0 0;color:#566;">${esc(c.address)} · Precios: 2D ${c.precios['2D'] ?? '—'} · 3D ${c.precios['3D'] ?? '—'}</p>` : ''}
+        </div>`;
+        html += seccionPeliculas();
+        if (c) html += await seccionFunciones(c);
+        el.innerHTML = html;
+    }
+
+    // ---------- Cine + precios ----------
+    function formCine(id) {
+        const c = id ? st.cines.find(x => x.id === id) : { province: 'Buenos Aires', precios: {} };
+        const f = (k, label, v, extra = '') => `<label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">${label}
+            <input id="cc_${k}" value="${esc(v ?? '')}" style="${css}" ${extra}></label>`;
+        modal(`<h3 style="margin-top:0;">${id ? 'Editar' : 'Nuevo'} cine</h3>
+            ${f('name', 'Nombre', c.name)}${f('province', 'Provincia', c.province)}${f('city', 'Localidad', c.city)}
+            ${f('address', 'Dirección', c.address)}
+            <div style="display:flex;gap:.6rem;">${f('lat', 'Latitud (ej. -34.1977)', c.lat)}${f('lng', 'Longitud (ej. -60.7337)', c.lng)}</div>
+            ${f('phone', 'Teléfono', c.phone)}${f('website', 'Web / Instagram', c.website)}
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">Descripción
+              <textarea id="cc_description" style="${css}" rows="2">${esc(c.description ?? '')}</textarea></label>
+            <div style="display:flex;gap:.6rem;">${f('p2D', 'Precio 2D', c.precios['2D'])}${f('p3D', 'Precio 3D', c.precios['3D'])}</div>
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">Logotipo ${c.logoUrl ? '(dejá vacío para conservar el actual)' : '(opcional, se puede sumar después)'}
+              ${c.logoUrl ? `<img src="${esc(c.logoUrl)}" style="display:block;height:48px;margin:.3rem 0;">` : ''}
+              <input type="file" id="cc_logo" accept="image/*" style="${css}"></label>
+            <div style="text-align:right;margin-top:.8rem;">
+              <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.guardarCine(${id || 'null'})">Guardar</button></div>`);
+    }
+
+    async function guardarCine(id) {
+        const v = k => document.getElementById('cc_' + k).value.trim();
+        const body = { name: v('name'), province: v('province'), city: v('city'), address: v('address'),
+            lat: v('lat'), lng: v('lng'), phone: v('phone'), website: v('website'), description: v('description') };
+        try {
+            const saved = await api(id ? `/cines/${id}` : '/cines', { method: id ? 'PUT' : 'POST', headers: HJ(), body: JSON.stringify(body) });
+            const precios = {};
+            if (v('p2D')) precios['2D'] = v('p2D');
+            if (v('p3D')) precios['3D'] = v('p3D');
+            if (Object.keys(precios).length) await api(`/cines/${saved.id}/precios`, { method: 'PUT', headers: HJ(), body: JSON.stringify(precios) });
+            const logo = document.getElementById('cc_logo')?.files[0];
+            if (logo) {
+                const fd = new FormData();
+                fd.append('image', logo);
+                await api(`/cines/${saved.id}/logo`, { method: 'POST', headers: H(), body: fd });
+            }
+            st.cine = saved.id;
+            cerrar(); toast('Cine guardado', 'success'); init();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // ---------- Películas ----------
+    function seccionPeliculas() {
+        const activas = st.peliculas.filter(p => p.active);
+        return `<div style="${card}"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;">
+            <strong>Películas (${activas.length})</strong>
+            <button style="${btn}" onclick="adminCarteleraPropia.formPelicula(null)"><i class="fas fa-plus"></i> Nueva película</button></div>
+            <div style="display:flex;gap:.8rem;flex-wrap:wrap;">
+            ${activas.map(p => `<div style="width:120px;text-align:center;font-size:.8rem;">
+                <img src="${esc(p.posterUrl)}" style="width:120px;height:170px;object-fit:cover;border-radius:8px;">
+                <div style="margin:.3rem 0;">${esc(p.title)}</div>
+                <button style="${btn2}" onclick="adminCarteleraPropia.formPelicula(${p.id})">Editar</button>
+                <button style="${btn2}" onclick="adminCarteleraPropia.quitarPelicula(${p.id})">Quitar</button></div>`).join('')
+            || '<span style="color:#778;">Todavía no hay películas cargadas.</span>'}
+            </div></div>`;
+    }
+
+    function formPelicula(id) {
+        st.posterImportado = null;
+        const p = id ? st.peliculas.find(x => x.id === id) : { genres: '', durationMinutes: '' };
+        const f = (k, label, v) => `<label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">${label}
+            <input id="cm_${k}" value="${esc(v ?? '')}" style="${css}"></label>`;
+        modal(`<h3 style="margin-top:0;">${id ? 'Editar' : 'Nueva'} película</h3>
+            ${id ? '' : `<div style="background:#f5f7fb;border-radius:10px;padding:.7rem;margin-bottom:.8rem;">
+              <label style="font-size:.85rem;color:#445;">Buscar en agendadecine (trae todos los datos y el póster)
+                <input id="cm_buscar" placeholder="Escribí el título…" oninput="adminCarteleraPropia.buscarAgenda(this.value)" style="${css}"></label>
+              <div id="cm_resultados" style="margin-top:.4rem;"></div>
+              <label style="display:block;margin-top:.7rem;font-size:.85rem;color:#445;">Buscar en TMDB (películas fuera de cartelera: ciclos, cine club, eventos)
+                <input id="cm_buscarTmdb" placeholder="Escribí el título…" oninput="adminCarteleraPropia.buscarTmdb(this.value)" style="${css}"></label>
+              <div id="cm_resultadosTmdb" style="margin-top:.4rem;"></div>
+              <div style="font-size:.78rem;color:#778;margin-top:.3rem;">Si no está en ninguno, completá los datos a mano.</div></div>`}
+            <div id="cm_posterVista"></div>
+            ${f('title', 'Título', p.title)}
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">Sinopsis
+              <textarea id="cm_synopsis" style="${css}" rows="4">${esc(p.synopsis ?? '')}</textarea></label>
+            ${f('genres', 'Géneros (separados por coma: Drama, Comedia)', p.genres)}
+            ${f('durationMinutes', 'Duración (minutos)', p.durationMinutes)}
+            <label style="display:block;margin-bottom:.6rem;"><input type="checkbox" id="cm_argentine" ${p.argentine ? 'checked' : ''}> Es una película argentina</label>
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">Póster ${id ? '(dejá vacío para conservar el actual)' : '(obligatorio)'}
+              <input type="file" id="cm_image" accept="image/*" style="${css}"></label>
+            <div style="text-align:right;margin-top:.8rem;">
+              <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.guardarPelicula(${id || 'null'})">Guardar</button></div>`);
+    }
+
+        let _tBusca = null;
+        function buscarAgenda(q) {
+            clearTimeout(_tBusca);
+            const out = document.getElementById('cm_resultados');
+            if (!q || q.trim().length < 2) { out.innerHTML = ''; return; }
+            _tBusca = setTimeout(async () => {
+                try {
+                    st.resultadosAgenda = await api(`/peliculas/buscar-agendadecine?q=${encodeURIComponent(q.trim())}`, { headers: H() });
+                    out.innerHTML = st.resultadosAgenda.map((r, i) => `<div onclick="adminCarteleraPropia.usarDeAgenda(${i})"
+                        style="display:flex;gap:.5rem;align-items:center;padding:.3rem;border-radius:8px;cursor:pointer;background:#fff;margin-bottom:.25rem;">
+                        <img src="${esc(r.posterUrl)}" style="width:32px;height:46px;object-fit:cover;border-radius:4px;">
+                        <span style="font-size:.85rem;">${esc(r.title)}</span></div>`).join('')
+                        || '<span style="font-size:.8rem;color:#778;">Sin resultados en agendadecine.</span>';
+                } catch (e) { out.innerHTML = `<span style="color:#b33;font-size:.8rem;">${esc(e.message)}</span>`; }
+            }, 300);
+        }
+
+    // Rellena el formulario con los datos de una película traída de agendadecine o de TMDB.
+    function aplicarDatos(r, origen) {
+        const set = (k, v) => { document.getElementById('cm_' + k).value = v ?? ''; };
+        set('title', r.title); set('synopsis', r.synopsis); set('genres', r.genres); set('durationMinutes', r.durationMinutes);
+        document.getElementById('cm_argentine').checked = !!r.argentine;
+        st.posterImportado = r.posterUrl || null;
+        document.getElementById('cm_posterVista').innerHTML = r.posterUrl
+            ? `<div style="display:flex;gap:.6rem;align-items:center;margin-bottom:.6rem;"><img src="${esc(r.posterUrl)}" style="height:90px;border-radius:6px;">
+               <span style="font-size:.8rem;color:#445;">Se usa el póster de ${origen} (se copia a nuestro servidor). Si elegís otro archivo abajo, se usa ese.</span></div>`
+            : `<div style="font-size:.8rem;color:#b33;margin-bottom:.6rem;">${origen} no tiene póster de esta película: subí uno abajo.</div>`;
+        document.getElementById('cm_resultados').innerHTML = '';
+        document.getElementById('cm_resultadosTmdb').innerHTML = '';
+        const faltan = ['synopsis', 'genres', 'durationMinutes'].filter(k => !document.getElementById('cm_' + k).value.trim());
+        if (faltan.length) toast(`${origen} no trae todos los datos: completá los que faltan`, 'info');
+    }
+
+    function usarDeAgenda(i) {
+        aplicarDatos(st.resultadosAgenda[i], 'agendadecine');
+    }
+
+        let _tTmdb = null;
+        function buscarTmdb(q) {
+            clearTimeout(_tTmdb);
+            const out = document.getElementById('cm_resultadosTmdb');
+            if (!q || q.trim().length < 2) { out.innerHTML = ''; return; }
+            _tTmdb = setTimeout(async () => {
+                try {
+                    st.resultadosTmdb = await api(`/peliculas/buscar-tmdb?q=${encodeURIComponent(q.trim())}`, { headers: H() });
+                    out.innerHTML = st.resultadosTmdb.map((r, i) => `<div onclick="adminCarteleraPropia.usarDeTmdb(${i})"
+                        style="display:flex;gap:.5rem;align-items:center;padding:.3rem;border-radius:8px;cursor:pointer;background:#fff;margin-bottom:.25rem;">
+                        ${r.thumbUrl ? `<img src="${esc(r.thumbUrl)}" style="width:32px;height:46px;object-fit:cover;border-radius:4px;">`
+                                     : '<div style="width:32px;height:46px;background:#e3e8f0;border-radius:4px;"></div>'}
+                        <span style="font-size:.85rem;">${esc(r.title)} <span style="color:#778;">${esc(r.year)}</span></span></div>`).join('')
+                        || '<span style="font-size:.8rem;color:#778;">Sin resultados en TMDB.</span>';
+                } catch (e) { out.innerHTML = `<span style="color:#b33;font-size:.8rem;">${esc(e.message)}</span>`; }
+            }, 300);
+        }
+
+        async function usarDeTmdb(i) {
+            const r = st.resultadosTmdb[i];
+            try {
+                const d = await api(`/peliculas/tmdb/${r.tmdbId}`, { headers: H() });
+                aplicarDatos(d, 'TMDB');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+    async function guardarPelicula(id) {
+        const v = k => document.getElementById('cm_' + k).value.trim();
+        const fd = new FormData();
+        fd.append('title', v('title'));
+        fd.append('synopsis', v('synopsis'));
+        fd.append('genres', v('genres'));
+        fd.append('durationMinutes', v('durationMinutes'));
+        fd.append('argentine', document.getElementById('cm_argentine').checked);
+        const file = document.getElementById('cm_image').files[0];
+        if (file) fd.append('image', file);
+        else if (!id && st.posterImportado) fd.append('posterUrl', st.posterImportado);
+        try {
+            await api(id ? `/peliculas/${id}` : '/peliculas', { method: id ? 'PUT' : 'POST', headers: H(), body: fd });
+            cerrar(); toast('Película guardada', 'success'); init();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function quitarPelicula(id) {
+        if (!confirm('¿Quitar esta película? Sus funciones dejan de mostrarse.')) return;
+        try { await api(`/peliculas/${id}`, { method: 'DELETE', headers: H() }); toast('Película quitada', 'success'); init(); }
+        catch (e) { toast(e.message, 'error'); }
+    }
+
+    // ---------- Funciones ----------
+    async function seccionFunciones(c) {
+        const d0 = st.desde, d1 = sumar(d0, 6);
+        let fs = [];
+        try { fs = await api(`/funciones?cinemaId=${c.id}&desde=${iso(d0)}&hasta=${iso(d1)}`, { headers: H() }); } catch (e) { }
+        const dias = Array.from({ length: 7 }, (_, i) => sumar(d0, i));
+        const cols = dias.map((d, i) => {
+            const delDia = fs.filter(f => f.date === iso(d));
+            return `<div style="flex:1;min-width:120px;border:1px solid #e3e8f0;border-radius:8px;padding:.5rem;">
+              <div style="font-weight:600;font-size:.85rem;margin-bottom:.4rem;">${DIAS[i]} ${d.getDate()}/${d.getMonth() + 1}</div>
+              ${delDia.map(f => `<div style="font-size:.78rem;margin-bottom:.35rem;background:#f5f7fb;border-radius:6px;padding:.3rem .4rem;">
+                  <b>${esc(f.time.slice(0, 5))}</b> ${esc(f.movieTitle)}<br>${esc(f.format)} · ${esc(f.language)}
+                  <a href="#" style="float:right;color:#b33;" onclick="adminCarteleraPropia.borrarFuncion(${f.id});return false;">✕</a></div>`).join('')
+                || '<span style="color:#aab;font-size:.78rem;">—</span>'}</div>`;
+        }).join('');
+        return `<div style="${card}"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.7rem;">
+            <strong>Funciones de ${esc(c.name)}</strong>
+            <div>
+              <button style="${btn2}" onclick="adminCarteleraPropia.semana(-7)">◀</button>
+              <span style="margin:0 .5rem;">${iso(d0)} → ${iso(d1)}</span>
+              <button style="${btn2}" onclick="adminCarteleraPropia.semana(7)">▶</button>
+              <button style="${btn2}" onclick="adminCarteleraPropia.copiarSemana()">Copiar esta semana a la siguiente</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.formLote()"><i class="fas fa-plus"></i> Cargar funciones</button>
+            </div></div>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;">${cols}</div></div>`;
+    }
+
+    function semana(n) { st.desde = sumar(st.desde, n); render(); }
+    function elegirCine(id) { st.cine = Number(id); render(); }
+
+    function formLote() {
+        const peliculas = st.peliculas.filter(p => p.active);
+        if (!peliculas.length) { toast('Primero cargá una película', 'error'); return; }
+        const checks = Array.from({ length: 7 }, (_, i) => { const d = sumar(st.desde, i);
+            return `<label style="margin-right:.7rem;font-size:.85rem;"><input type="checkbox" class="cl_dia" value="${iso(d)}"> ${DIAS[i]} ${d.getDate()}/${d.getMonth() + 1}</label>`; }).join('');
+        const cineNombre = cineActual()?.name || '';
+        modal(`<h3 style="margin-top:0;">Cargar funciones</h3>
+            <div style="background:#eef2f9;border-radius:10px;padding:.6rem .8rem;margin-bottom:.8rem;font-size:.9rem;color:#1a3a6b;">
+              <i class="fas fa-location-dot"></i> Cine: <b>${esc(cineNombre)}</b>
+              <div style="font-size:.78rem;color:#556;margin-top:.15rem;">Para cargar en otro cine, cerrá esto y cambialo en el selector de arriba.</div></div>
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;">Película
+              <select id="cl_movie" style="${css}">${peliculas.map(p => `<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label>
+            <div style="margin-bottom:.6rem;"><div style="font-size:.85rem;margin-bottom:.3rem;">Días de la semana mostrada</div>${checks}</div>
+            <label style="display:block;margin-bottom:.6rem;font-size:.85rem;">Horarios (separados por coma, formato 24 h)
+              <input id="cl_times" placeholder="20:00, 22:15" style="${css}"></label>
+            <div style="display:flex;gap:.6rem;">
+              <label style="flex:1;font-size:.85rem;">Formato<select id="cl_format" style="${css}"><option>2D</option><option>3D</option></select></label>
+              <label style="flex:1;font-size:.85rem;">Idioma<select id="cl_lang" style="${css}"><option>Castellano</option><option>Subtitulada</option></select></label></div>
+            <div style="text-align:right;margin-top:.8rem;">
+              <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.guardarLote()">Crear funciones</button></div>`);
+    }
+
+    async function guardarLote() {
+        const days = [...document.querySelectorAll('.cl_dia:checked')].map(x => x.value);
+        const times = document.getElementById('cl_times').value.split(',').map(s => s.trim()).filter(Boolean)
+            .map(s => (s.length === 4 && s.includes(':') ? '0' + s : s));
+        const body = { cinemaId: st.cine, movieId: Number(document.getElementById('cl_movie').value), days, times,
+            format: document.getElementById('cl_format').value, language: document.getElementById('cl_lang').value };
+        try {
+            const r = await api('/funciones/lote', { method: 'POST', headers: HJ(), body: JSON.stringify(body) });
+            cerrar(); toast(`${r.creadas} creadas, ${r.omitidas} ya existían`, 'success'); render();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function copiarSemana() {
+        if (!confirm('¿Copiar las funciones de la semana mostrada a la semana siguiente?')) return;
+        try {
+            const r = await api('/funciones/copiar-semana', { method: 'POST', headers: HJ(),
+                body: JSON.stringify({ cinemaId: st.cine, origenDesde: iso(st.desde) }) });
+            toast(`${r.creadas} copiadas, ${r.omitidas} ya existían`, 'success'); semana(7);
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function borrarFuncion(id) {
+        try { await api(`/funciones/${id}`, { method: 'DELETE', headers: H() }); render(); }
+        catch (e) { toast(e.message, 'error'); }
+    }
+
+        // ---------- Puerta (escaneo de credenciales) ----------
+        async function enlacePuerta(renovar) {
+            const c = cineActual();
+            if (!c) return;
+            try {
+                let cine = c;
+                if (!c.doorKey || renovar) {
+                    if (renovar && !confirm('Se genera un enlace nuevo y el anterior deja de funcionar. ¿Continuar?')) return;
+                    cine = await api(`/cines/${c.id}/puerta`, { method: 'POST', headers: H() });
+                    st.cines = st.cines.map(x => x.id === cine.id ? cine : x);
+                }
+                const url = new URL('../puerta.html', window.location.href).href + '?k=' + encodeURIComponent(cine.doorKey);
+                modal(`<h3 style="margin-top:0;">Enlace de puerta — ${esc(cine.name)}</h3>
+                    <p style="font-size:.88rem;color:#445;">Abrilo en el celular de la persona que recibe al público y guardalo como favorito.
+                       Con ese enlace se escanean las credenciales de este cine (no hace falta iniciar sesión). No lo compartas por fuera del cine.</p>
+                    <input id="cp_url" readonly value="${esc(url)}" style="${css}" onclick="this.select()">
+                    <div style="text-align:right;margin-top:.8rem;">
+                      <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cerrar</button>
+                      <button style="${btn2}" onclick="adminCarteleraPropia.enlacePuerta(true)">Generar uno nuevo</button>
+                      <button style="${btn}" onclick="navigator.clipboard.writeText(document.getElementById('cp_url').value);toast('Enlace copiado','success')">Copiar</button>
+                    </div>`);
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+    // ---------- Modal ----------
+    function modal(inner) {
+        cerrar();
+        const o = document.createElement('div');
+        o.id = 'cpModal';
+        o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;';
+        o.innerHTML = `<div style="background:#fff;border-radius:14px;width:100%;max-width:520px;max-height:90vh;overflow:auto;padding:1.3rem;">${inner}</div>`;
+        document.body.appendChild(o);
+    }
+    function cerrar() { document.getElementById('cpModal')?.remove(); }
+
+    return { init, elegirCine, formCine, guardarCine, formPelicula, guardarPelicula, quitarPelicula,
+        buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb, enlacePuerta,
+        formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar };
+})();

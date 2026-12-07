@@ -127,6 +127,10 @@
                 <i class="fas fa-plug"></i>
                 <span>Integraciones</span>
             </li>
+            <li class="sidebar-item" onclick="adminUI.switchSection('carteleraPropia', this)">
+                <i class="fas fa-film"></i>
+                <span>Cartelera propia</span>
+            </li>
             <li class="sidebar-item" onclick="adminUI.switchSection('juegos', this)">
                 <i class="fas fa-gamepad"></i>
                 <span>Plataforma de juegos</span>
@@ -599,6 +603,19 @@
             </div>
             <div id="adminIntegracionesResumen" class="integ-resumen"></div>
             <div id="adminIntegracionesLista">
+                <div class="admin-loading"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN: CARTELERA PROPIA — cines sin agendadecine (ver js/admin-cartelera-propia.js) -->
+        <section id="section-carteleraPropia" class="admin-section">
+            <div class="section-header">
+                <div>
+                    <h1>Cartelera propia</h1>
+                    <p>Cines que cargamos nosotros: película, funciones y precios</p>
+                </div>
+            </div>
+            <div id="cpContenido">
                 <div class="admin-loading"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>
             </div>
         </section>
@@ -2629,6 +2646,7 @@
 <script src="../js/admin-notificaciones.js"></script>
 <script src="../js/admin-menu.js"></script>
 <script src="../js/admin-integraciones.js"></script>
+<script src="../js/admin-cartelera-propia.js"></script>
 <script src="../js/admin-juegos.js"></script>
 
 <!-- MODAL DESBLOQUEAR USUARIO -->
