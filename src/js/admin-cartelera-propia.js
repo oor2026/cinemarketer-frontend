@@ -321,7 +321,7 @@ const adminCarteleraPropia = (() => {
                     cine = await api(`/cines/${c.id}/puerta`, { method: 'POST', headers: H() });
                     st.cines = st.cines.map(x => x.id === cine.id ? cine : x);
                 }
-                const url = new URL('../puerta.html', window.location.href).href + '?k=' + encodeURIComponent(cine.doorKey);
+            const url = new URL('../puerta.html', window.location.href).href + '#k=' + encodeURIComponent(cine.doorKey);
                 modal(`<h3 style="margin-top:0;">Enlace de puerta — ${esc(cine.name)}</h3>
                     <p style="font-size:.88rem;color:#445;">Abrilo en el celular de la persona que recibe al público y guardalo como favorito.
                        Con ese enlace se escanean las credenciales de este cine (no hace falta iniciar sesión). No lo compartas por fuera del cine.</p>

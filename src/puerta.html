@@ -56,107 +56,112 @@
 <script src="js/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
-    const clave = new URLSearchParams(location.search).get('k');
-    let ocupado = false;
-    let ultimo = { texto: null, hora: 0 };
+    // La clave viene en el enlace (#k=... o ?k=...). Si el enlace se abre sin ella (favorito, app que lo recorta),
+// se usa la última clave que funcionó en este dispositivo.
+const claveUrl = new URLSearchParams(location.hash.replace(/^#/, '')).get('k')
+    || new URLSearchParams(location.search).get('k');
+if (claveUrl) { try { localStorage.setItem('puertaClave', claveUrl); } catch (e) {} }
+const clave = claveUrl || (() => { try { return localStorage.getItem('puertaClave'); } catch (e) { return null; } })();
+let ocupado = false;
+let ultimo = { texto: null, hora: 0 };
 
-    const $ = id => document.getElementById(id);
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    function fallo(msg) {
-        $('lector').style.display = 'none';
-        $('estado').style.display = 'none';
-        $('error').style.display = 'block';
-        $('error').textContent = msg;
+function fallo(msg) {
+    $('lector').style.display = 'none';
+    $('estado').style.display = 'none';
+    $('error').style.display = 'block';
+    $('error').textContent = msg;
+}
+
+async function iniciar() {
+            if (!clave) return fallo('Falta la clave del cine. Abrí el enlace completo que te dio Cinemarketer, en el navegador (Chrome o Safari).');
+    try {
+        const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
+        if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
+        const info = await r.json();
+        $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
+        if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
+    } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.'); }
+
+    const lector = new Html5Qrcode('lector');
+    try {
+        await lector.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } },
+            texto => alEscanear(texto), () => {});
+    } catch (e) {
+        fallo('No se pudo abrir la cámara. Dale permiso al navegador para usarla y volvé a abrir esta página.');
     }
+}
 
-    async function iniciar() {
-        if (!clave) return fallo('Falta la clave del cine en el enlace.');
-        try {
-            const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
-            if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
-            const info = await r.json();
-            $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
-            if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
-        } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.'); }
+function tokenDe(texto) {
+    try { return new URL(texto).searchParams.get('t'); } catch (e) { return null; }
+}
 
-        const lector = new Html5Qrcode('lector');
-        try {
-            await lector.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } },
-                texto => alEscanear(texto), () => {});
-        } catch (e) {
-            fallo('No se pudo abrir la cámara. Dale permiso al navegador para usarla y volvé a abrir esta página.');
-        }
-    }
+async function alEscanear(texto) {
+    const ahora = Date.now();
+    if (ocupado || (texto === ultimo.texto && ahora - ultimo.hora < 6000)) return;
+    ultimo = { texto, hora: ahora };
+    const t = tokenDe(texto);
+    if (!t) return mostrar({ estado: 'INVALIDA', mensaje: 'Este código no es una credencial de Cinemarketer.' });
+    ocupado = true;
+    enviar(t, null);
+}
 
-    function tokenDe(texto) {
-        try { return new URL(texto).searchParams.get('t'); } catch (e) { return null; }
-    }
-
-    async function alEscanear(texto) {
-        const ahora = Date.now();
-        if (ocupado || (texto === ultimo.texto && ahora - ultimo.hora < 6000)) return;
-        ultimo = { texto, hora: ahora };
-        const t = tokenDe(texto);
-        if (!t) return mostrar({ estado: 'INVALIDA', mensaje: 'Este código no es una credencial de Cinemarketer.' });
-        ocupado = true;
-        enviar(t, null);
-    }
-
-    async function enviar(t, funcionId) {
-        try {
-            const r = await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ k: clave, t, f: funcionId == null ? null : String(funcionId) })
-            });
-            const d = await r.json();
-            if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
-            else mostrar(d);
-        } catch (e) {
-            mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
-        }
-    }
-
-    // Varias funciones en ventana: el boletero elige la correspondiente y confirma.
-    let eleccion = null;
-    function mostrarOpciones(d, t) {
-        eleccion = null;
-        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
-        $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>¿A qué función entra?</p>
-            ${d.opciones.map(o => `<button class="opcion" data-id="${o.id}"><b>${esc(o.horario)}</b>${esc(o.pelicula)}</button>`).join('')}
-            <div class="acciones"><button id="btnCancelar">Cancelar</button><button id="btnConfirmar" disabled>Confirmar</button></div>`;
-        $('elegir').style.display = 'flex';
-        $('elegir').querySelectorAll('.opcion').forEach(b => b.onclick = () => {
-            $('elegir').querySelectorAll('.opcion').forEach(x => x.classList.remove('sel'));
-            b.classList.add('sel');
-            eleccion = Number(b.dataset.id);
-            $('btnConfirmar').disabled = false;
+async function enviar(t, funcionId) {
+    try {
+        const r = await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ k: clave, t, f: funcionId == null ? null : String(funcionId) })
         });
-        $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; ocupado = false; };
-        $('btnConfirmar').onclick = () => {
-            if (eleccion == null) return;
-            $('elegir').style.display = 'none';
-            enviar(t, eleccion);
-        };
+        const d = await r.json();
+        if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
+        else mostrar(d);
+    } catch (e) {
+        mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
     }
+}
 
-    function mostrar(d) {
-        const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
-        const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
-        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
-                               : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
-        $('resultado').className = clase;
-        $('resultado').innerHTML = `${foto}<h2>${titulo}</h2>
-            ${d.nombre ? `<p class="grande">${esc(d.nombre)}</p>` : ''}
-            ${d.pelicula ? `<p>${esc(d.pelicula)} · ${esc(d.horario)}</p>` : ''}
-            <p>${esc(d.mensaje)}</p>
-            ${d.visitasEnElCine ? `<p>Lleva ${d.visitasEnElCine} ${d.visitasEnElCine === 1 ? 'visita' : 'visitas'} en este cine.</p>` : ''}`;
-        $('resultado').style.display = 'flex';
-        if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
-        setTimeout(() => { $('resultado').style.display = 'none'; ocupado = false; }, 3000);
-    }
+// Varias funciones en ventana: el boletero elige la correspondiente y confirma.
+let eleccion = null;
+function mostrarOpciones(d, t) {
+    eleccion = null;
+    const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
+    $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>¿A qué función entra?</p>
+        ${d.opciones.map(o => `<button class="opcion" data-id="${o.id}"><b>${esc(o.horario)}</b>${esc(o.pelicula)}</button>`).join('')}
+        <div class="acciones"><button id="btnCancelar">Cancelar</button><button id="btnConfirmar" disabled>Confirmar</button></div>`;
+    $('elegir').style.display = 'flex';
+    $('elegir').querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+        $('elegir').querySelectorAll('.opcion').forEach(x => x.classList.remove('sel'));
+        b.classList.add('sel');
+        eleccion = Number(b.dataset.id);
+        $('btnConfirmar').disabled = false;
+    });
+    $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; ocupado = false; };
+    $('btnConfirmar').onclick = () => {
+        if (eleccion == null) return;
+        $('elegir').style.display = 'none';
+        enviar(t, eleccion);
+    };
+}
 
-    iniciar();
+function mostrar(d) {
+    const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
+    const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
+    const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
+                           : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
+    $('resultado').className = clase;
+    $('resultado').innerHTML = `${foto}<h2>${titulo}</h2>
+        ${d.nombre ? `<p class="grande">${esc(d.nombre)}</p>` : ''}
+        ${d.pelicula ? `<p>${esc(d.pelicula)} · ${esc(d.horario)}</p>` : ''}
+        <p>${esc(d.mensaje)}</p>
+        ${d.visitasEnElCine ? `<p>Lleva ${d.visitasEnElCine} ${d.visitasEnElCine === 1 ? 'visita' : 'visitas'} en este cine.</p>` : ''}`;
+    $('resultado').style.display = 'flex';
+    if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
+    setTimeout(() => { $('resultado').style.display = 'none'; ocupado = false; }, 3000);
+}
+
+iniciar();
 </script>
 </body>
 </html>
