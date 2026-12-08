@@ -50,7 +50,6 @@ const adminCarteleraPropia = (() => {
             </select>
             <button style="${btn}" onclick="adminCarteleraPropia.formCine(null)"><i class="fas fa-plus"></i> Nuevo cine</button>
             ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.formCine(${c.id})"><i class="fas fa-pen"></i> Editar cine y precios</button>` : ''}
-            ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.enlacePuerta(false)"><i class="fas fa-door-open"></i> Enlace de puerta</button>` : ''}
             ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.personal()"><i class="fas fa-users"></i> Personal</button>` : ''}
           </div>
           ${c ? `<p style="margin:.7rem 0 0;color:#566;">${esc(c.address)} · Precios: 2D ${c.precios['2D'] ?? '—'} · 3D ${c.precios['3D'] ?? '—'}</p>` : ''}
@@ -311,30 +310,6 @@ const adminCarteleraPropia = (() => {
         catch (e) { toast(e.message, 'error'); }
     }
 
-        // ---------- Puerta (escaneo de credenciales) ----------
-        async function enlacePuerta(renovar) {
-            const c = cineActual();
-            if (!c) return;
-            try {
-                let cine = c;
-                if (!c.doorKey || renovar) {
-                    if (renovar && !confirm('Se genera un enlace nuevo y el anterior deja de funcionar. ¿Continuar?')) return;
-                    cine = await api(`/cines/${c.id}/puerta`, { method: 'POST', headers: H() });
-                    st.cines = st.cines.map(x => x.id === cine.id ? cine : x);
-                }
-            const url = new URL('../puerta.html', window.location.href).href + '#k=' + encodeURIComponent(cine.doorKey);
-                modal(`<h3 style="margin-top:0;">Enlace de puerta — ${esc(cine.name)}</h3>
-                    <p style="font-size:.88rem;color:#445;">Abrilo en el celular de la persona que recibe al público y guardalo como favorito.
-                       Con ese enlace se escanean las credenciales de este cine (no hace falta iniciar sesión). No lo compartas por fuera del cine.</p>
-                    <input id="cp_url" readonly value="${esc(url)}" style="${css}" onclick="this.select()">
-                    <div style="text-align:right;margin-top:.8rem;">
-                      <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cerrar</button>
-                      <button style="${btn2}" onclick="adminCarteleraPropia.enlacePuerta(true)">Generar uno nuevo</button>
-                      <button style="${btn}" onclick="navigator.clipboard.writeText(document.getElementById('cp_url').value);toast('Enlace copiado','success')">Copiar</button>
-                    </div>`);
-            } catch (e) { toast(e.message, 'error'); }
-        }
-
         // ---------- Personal del cine (cuentas que ingresan por cine-login) ----------
         const TIPOS = { SCANNER: 'Escaneador', ADMIN: 'Administrador' };
 
@@ -423,7 +398,7 @@ const adminCarteleraPropia = (() => {
     function cerrar() { document.getElementById('cpModal')?.remove(); }
 
     return { init, elegirCine, formCine, guardarCine, formPelicula, guardarPelicula, quitarPelicula,
-        buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb, enlacePuerta,
+        buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb,
         personal, crearPersonal, cambiarTipo, alternarActivo, reiniciarClave,
         formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar };
 })();
