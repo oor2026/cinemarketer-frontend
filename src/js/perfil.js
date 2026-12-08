@@ -4427,6 +4427,57 @@ document.addEventListener('click', function(e) {
     }
     window._salaLogrosToggle = function () { S.logros.abiertos = !S.logros.abiertos; pintarLogros(); };
 
+
+    // ---------------------------------------------------------------------------------------- Mis visitas al cine
+    // Solo en el perfil propio, y solo si hay al menos una visita (no tiene sentido mostrarla vacía a quien no va a cines adheridos).
+    async function cargarVisitas() {
+        if (!S.propio) return;
+        let datos = null;
+        try {
+            const res = await fetch(`${CONFIG.API_URL}/visitas/mias`, cabecera());
+            if (res.ok) datos = await res.json();
+        } catch (e) { /* sin visitas todavía */ }
+        S.visitas = datos;
+        pintarVisitas();
+    }
+
+    function estilosVisitas() {
+        if ($('salaVisitasCss')) return;
+        const st = document.createElement('style');
+        st.id = 'salaVisitasCss';
+        st.textContent = `
+            .sala-visitas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+            .sala-visita{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:14px}
+            .sala-visita-cab{display:flex;align-items:center;gap:12px}
+            .sala-visita-logo{width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;flex:none}
+            .sala-visita-ini{display:flex;align-items:center;justify-content:center;font-weight:700;color:#e23232}
+            .sala-visita-cab strong{display:block;font-size:1rem}
+            .sala-visita-cab span{display:block;font-size:.82rem;opacity:.7}
+            .sala-visita ul{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid rgba(128,128,128,.22)}
+            .sala-visita li{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;padding:3px 0}
+            .sala-visita li em{font-style:normal;opacity:.65;white-space:nowrap}`;
+        document.head.appendChild(st);
+    }
+
+    function pintarVisitas() {
+        const sec = $('salaVisitas'), tab = $('salaTabVisitas'), cuerpo = $('salaVisitasCuerpo'), cont = $('salaVisitasContador');
+        const V = S.visitas;
+        const hay = !!(S.propio && V && V.total > 0 && V.cines && V.cines.length);
+        if (sec) sec.style.display = hay ? '' : 'none';
+        if (tab) tab.style.display = hay ? '' : 'none';
+        if (!hay || !cuerpo) return;
+        estilosVisitas();
+        const n = $('salaTabVisitasN'); if (n) n.textContent = V.total;
+        if (cont) { cont.style.display = ''; cont.innerHTML = `<i class="fas fa-ticket-alt"></i>${V.total} ${V.total === 1 ? 'visita' : 'visitas'}`; }
+        cuerpo.innerHTML = `<div class="sala-visitas">${V.cines.map((c) => `<div class="sala-visita">
+            <div class="sala-visita-cab">
+                ${c.logoUrl ? `<img class="sala-visita-logo" src="${esc(c.logoUrl)}" alt="">` : `<span class="sala-visita-logo sala-visita-ini">${esc((c.nombre || '?').charAt(0))}</span>`}
+                <div><strong>${esc(c.nombre)}</strong><span>${c.visitas} ${c.visitas === 1 ? 'visita' : 'visitas'} · última el ${esc(fechaCorta(c.ultimaVisita))}</span></div>
+            </div>
+            ${c.ultimas && c.ultimas.length ? `<ul>${c.ultimas.map((u) => `<li><span>${esc(u.pelicula)}</span><em>${esc(fechaCorta(u.fecha))}</em></li>`).join('')}</ul>` : ''}
+        </div>`).join('')}</div>`;
+    }
+
     // Hoja de detalle de un sello (bottom sheet).
     window._salaSello = function (i) {
         const s = (S.logros.abiertos ? S.logros.sellos : S.logros.sellos.slice(0, S.logros.limite || 6))[i];
@@ -4461,7 +4512,7 @@ document.addEventListener('click', function(e) {
     };
 
     // ------------------------------------------------------------------------------------- Barra de secciones
-    const ORDEN = ['perfilGustosTitulo', 'salaActividad', 'salaLista', 'salaLogros', 'perfilPublicacionesSeccion'];
+    const ORDEN = ['perfilGustosTitulo', 'salaActividad', 'salaLista', 'salaLogros', 'salaVisitas', 'perfilPublicacionesSeccion'];
     const altoHeader = () => { const nb = document.querySelector('.navbar'); return nb ? Math.max(0, Math.round(nb.getBoundingClientRect().bottom)) : 0; };
 
     window._salaIr = function (id) {
@@ -4519,7 +4570,7 @@ document.addEventListener('click', function(e) {
         const secciones = Array.from(document.querySelectorAll('.sala-movil'));
         const sinAcceso = !!(perfil.bloqueado || $('perfilPrivadoMsg'));      // bloqueado o privado: se oculta todo lo nuevo
         const oculto = sinAcceso;
-        secciones.forEach((e) => { e.style.display = (oculto || e.id === 'salaLista') ? 'none' : ''; });
+        secciones.forEach((e) => { e.style.display = (oculto || e.id === 'salaLista' || e.id === 'salaVisitas') ? 'none' : ''; });
         // El contenedor de los gustos solo se oculta si no hay acceso. En escritorio NO se toca: ahí envuelve a las columnas de siempre.
         const fila = document.querySelector('.sala-gustos-fila'); if (fila) fila.style.display = sinAcceso ? 'none' : '';
         S.listo = false;
@@ -4537,7 +4588,7 @@ document.addEventListener('click', function(e) {
         S.listo = true;
         pintarActividad();
         iniciarBarra();
-        const cargas = [cargarLista(), cargarLogros()];
+        const cargas = [cargarLista(), cargarLogros(), cargarVisitas()];
         // Si se llegó desde el modal de misiones («Ver todos mis logros»), se baja hasta esa sección cuando ya está armada.
         let destino = null;
         try { destino = sessionStorage.getItem('salaIrA'); sessionStorage.removeItem('salaIrA'); } catch (e) {}
