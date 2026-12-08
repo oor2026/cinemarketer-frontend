@@ -44,6 +44,7 @@
 <header>
     <img id="logo" alt="" style="display:none;">
     <h1 id="cine">Puerta<small>Escaneo de credenciales</small></h1>
+    <button id="salir" onclick="cerrarSesion()" style="margin-left:auto;display:none;background:#3a3d63;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;">Salir</button>
 </header>
 <main>
     <div id="lector"></div>
@@ -62,6 +63,13 @@ const claveUrl = new URLSearchParams(location.hash.replace(/^#/, '')).get('k')
     || new URLSearchParams(location.search).get('k');
 if (claveUrl) { try { localStorage.setItem('puertaClave', claveUrl); } catch (e) {} }
 const clave = claveUrl || (() => { try { return localStorage.getItem('puertaClave'); } catch (e) { return null; } })();
+    // Sesión del personal del cine (cine-login.html). Si existe, manda sobre el enlace con clave.
+    const cineToken = localStorage.getItem('cineToken');
+    function cerrarSesion() {
+        localStorage.removeItem('cineToken');
+        localStorage.removeItem('cineInfo');
+        location.replace('cine-login.html');
+    }
 let ocupado = false;
 let ultimo = { texto: null, hora: 0 };
 
@@ -76,12 +84,21 @@ function fallo(msg) {
 }
 
 async function iniciar() {
-            if (!clave) return fallo('Falta la clave del cine. Abrí el enlace completo que te dio Cinemarketer, en el navegador (Chrome o Safari).');
-    try {
-        const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
-        if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
-        const info = await r.json();
-        $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
+        try {
+            let info;
+            if (cineToken) {
+                const r = await fetch(`${CONFIG.API_URL}/cine/me`, { headers: { 'Authorization': 'Bearer ' + cineToken }, cache: 'no-store' });
+                if (!r.ok) return cerrarSesion();
+                info = await r.json();
+                if (info.debeCambiarClave) return location.replace('cine-login.html');
+                $('salir').style.display = 'block';
+            } else {
+                if (!clave) return fallo('Ingresá con tu cuenta del cine en cine-login, o abrí el enlace completo que te dio Cinemarketer.');
+                const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
+                if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
+                info = await r.json();
+            }
+            $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
         if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
     } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.'); }
 
@@ -110,11 +127,20 @@ async function alEscanear(texto) {
 
 async function enviar(t, funcionId) {
     try {
-        const r = await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ k: clave, t, f: funcionId == null ? null : String(funcionId) })
-        });
-        const d = await r.json();
+                    const f = funcionId == null ? null : String(funcionId);
+            const r = cineToken
+                ? await fetch(`${CONFIG.API_URL}/cine/escanear`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cineToken },
+                    body: JSON.stringify({ t, f })
+                })
+                : await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ k: clave, t, f })
+                });
+            if (cineToken && r.status === 401) return cerrarSesion();
+            const d = await r.json();
+            if (cineToken && !r.ok) return mostrar({ estado: 'ERROR', mensaje: d.message || 'No se pudo registrar.' });
         if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
         else mostrar(d);
     } catch (e) {
