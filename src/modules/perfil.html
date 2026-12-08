@@ -522,6 +522,7 @@
                 <button type="button" class="sala-tab" data-sec="salaActividad" onclick="window._salaIr('salaActividad')">Actividad<span aria-hidden="true" id="salaTabAct"></span></button>
                 <button type="button" class="sala-tab" data-sec="salaLista" id="salaTabLista" style="display:none;" onclick="window._salaIr('salaLista')">Mi Lista<span aria-hidden="true" id="salaTabListaN"></span></button>
                 <button type="button" class="sala-tab" data-sec="salaLogros" onclick="window._salaIr('salaLogros')">Logros<span aria-hidden="true" id="salaTabLogros"></span></button>
+                <button type="button" class="sala-tab" data-sec="salaVisitas" id="salaTabVisitas" style="display:none;" onclick="window._salaIr('salaVisitas')">Visitas<span aria-hidden="true" id="salaTabVisitasN"></span></button>
                 <button type="button" class="sala-tab" data-sec="perfilPublicacionesSeccion" onclick="window._salaIr('perfilPublicacionesSeccion')">Publicaciones</button>
             </nav>
 
@@ -773,6 +774,14 @@
                 </div>
                 <div id="salaLogrosCuerpo"></div>
                 <button type="button" class="sala-btnv" id="salaLogrosMas" style="display:none;" onclick="window._salaLogrosToggle()">Ver todos los sellos</button>
+            </section>
+
+            <section class="sala-movil sala-sec" id="salaVisitas" style="display:none;">
+                <div class="sala-cab">
+                    <div><h2 class="sala-h2">Mis visitas al cine</h2><p class="sala-sub">Las veces que fuiste a una sala con tu credencial</p></div>
+                    <span class="sala-contador" id="salaVisitasContador" style="display:none;"></span>
+                </div>
+                <div id="salaVisitasCuerpo"></div>
             </section>
 
         </div>

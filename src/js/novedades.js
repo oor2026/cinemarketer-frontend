@@ -113,6 +113,7 @@ function getNotifIcono(type, referenceType) {
         case 'VIDEO_RECHAZADO':          return '⛔';
         case 'TRIVIA_SUPERADO':          return '📉';
         case 'TRIVIA_SERIES_SUPERADO':   return '📉';
+        case 'VISITA_REGISTRADA':        return '🎟️';
         default:                         return '💬';
     }
 }
