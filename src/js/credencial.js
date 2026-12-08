@@ -235,10 +235,32 @@
             qr.addData(url);
             qr.make();
             cont.innerHTML = qr.createSvgTag(4, 0);
+            cont.style.cursor = 'zoom-in';
+            cont.setAttribute('role', 'button');
+            cont.setAttribute('aria-label', 'Agrandar el código QR');
+            cont.onclick = () => agrandarQr(qr);
         } catch (e) {
             cont.innerHTML = '<span class="cred-qr-error">No se pudo dibujar el QR</span>';
         }
     }
+
+    // Pantalla completa con el QR bien grande: es lo que más ayuda a que el lector del cine lo tome rápido.
+    function agrandarQr(qr) {
+        const cont = document.getElementById('credencialQr');
+        if (!cont || cont.querySelector('.cred-qr-tapa')) return;   // vencida: no se agranda
+        cerrarQrGrande();
+        const f = document.createElement('div');
+        f.id = 'credQrGrande';
+        f.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;' +
+            'align-items:center;justify-content:center;gap:14px;padding:16px;cursor:zoom-out;';
+        f.innerHTML = `<style>#credQrGrande svg{width:100%;height:100%;display:block}</style>
+            <div style="width:min(92vw,calc(100vh - 120px),520px);aspect-ratio:1;background:#fff;padding:10px;">${qr.createSvgTag(8, 0)}</div>
+            <div style="font:600 15px system-ui,sans-serif;color:#1a1a1a;text-align:center;">Subí el brillo de la pantalla y mostrale este código al lector</div>
+            <div style="font:13px system-ui,sans-serif;color:#667;">Tocá para cerrar</div>`;
+        f.onclick = cerrarQrGrande;
+        document.body.appendChild(f);
+    }
+    function cerrarQrGrande() { const f = document.getElementById('credQrGrande'); if (f) f.remove(); }
 
     // ---------- reloj en vivo y vencimiento ----------
 
@@ -272,6 +294,7 @@
 
     function marcarVencida() {
         detenerReloj();
+        cerrarQrGrande();
         const tarjeta = document.getElementById('credencialTarjeta');
         const estado = document.getElementById('credencialEstado');
         const vence = document.getElementById('credencialVence');

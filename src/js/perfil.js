@@ -4455,6 +4455,7 @@ document.addEventListener('click', function(e) {
             .sala-visita-cab span{display:block;font-size:.82rem;opacity:.7}
             .sala-visita ul{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid rgba(128,128,128,.22)}
             .sala-visita li{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;padding:3px 0}
+            .sala-visita li span{min-width:0;overflow-wrap:anywhere}
             .sala-visita li em{font-style:normal;opacity:.65;white-space:nowrap}`;
         document.head.appendChild(st);
     }
@@ -4474,7 +4475,7 @@ document.addEventListener('click', function(e) {
                 ${c.logoUrl ? `<img class="sala-visita-logo" src="${esc(c.logoUrl)}" alt="">` : `<span class="sala-visita-logo sala-visita-ini">${esc((c.nombre || '?').charAt(0))}</span>`}
                 <div><strong>${esc(c.nombre)}</strong><span>${c.visitas} ${c.visitas === 1 ? 'visita' : 'visitas'} · última el ${esc(fechaCorta(c.ultimaVisita))}</span></div>
             </div>
-            ${c.ultimas && c.ultimas.length ? `<ul>${c.ultimas.map((u) => `<li><span>${esc(u.pelicula)}</span><em>${esc(fechaCorta(u.fecha))}</em></li>`).join('')}</ul>` : ''}
+            ${c.ultimas && c.ultimas.length ? `<ul>${c.ultimas.map((u) => `<li><span>${esc(u.pelicula)}</span><em>${esc(fechaCorta(u.fecha))}${u.hora ? ' - ' + esc(u.hora) + 'hs' : ''}</em></li>`).join('')}</ul>` : ''}
         </div>`).join('')}</div>`;
     }
 

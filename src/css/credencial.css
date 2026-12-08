@@ -250,11 +250,11 @@ body.cred-sin-scroll {
 }
 
 .cred-qr {
-    width: 112px;
-    height: 112px;
+    width: 156px;
+    height: 156px;
     background: #ffffff;
     border-radius: 10px;
-    padding: 7px;
+    padding: 9px;
     box-sizing: border-box;
     flex-shrink: 0;
     position: relative;

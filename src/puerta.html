@@ -2,10 +2,16 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0d0e1a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Cine">
     <title>Puerta — Cinemarketer</title>
+    <link rel="manifest" href="cine-manifest.json">
     <link rel="icon" type="image/png" href="assets/images/favicon.png">
+    <link rel="apple-touch-icon" href="assets/images/icon-192.png">
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; background: #0d0e1a; color: #fff;
@@ -14,20 +20,38 @@
         header img { height: 36px; border-radius: 6px; background: #fff; padding: 2px; }
         header h1 { font-size: 1.05rem; margin: 0; }
         header small { color: #9aa0c3; display: block; font-weight: 400; }
-        main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 14px; }
-        #lector { width: 100%; max-width: 420px; border-radius: 14px; overflow: hidden; background: #000; }
-        #estado { color: #9aa0c3; font-size: .95rem; text-align: center; }
+        header button { margin-left: auto; background: #3a3d63; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+        main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 14px 16px; gap: 12px; }
+
+        #visor { position: relative; width: 100%; max-width: 480px; aspect-ratio: 3 / 4; max-height: 64vh;
+                 border-radius: 14px; overflow: hidden; background: #000; }
+        #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .marco { position: absolute; inset: 16% 12%; border: 3px solid rgba(255,255,255,.75); border-radius: 18px; pointer-events: none; }
+        #pista { position: absolute; left: 10px; right: 10px; bottom: 10px; text-align: center; font-size: .9rem;
+                 background: rgba(0,0,0,.6); border-radius: 10px; padding: 8px 10px; }
+
+        .controles { display: flex; gap: 10px; align-items: center; width: 100%; max-width: 480px; }
+        .controles button { background: #3a3d63; color: #fff; border: 0; border-radius: 10px; padding: 10px 14px; font-size: .95rem; cursor: pointer; }
+        .controles button.on { background: #4cd47a; color: #0d0e1a; }
+        #zoomWrap { flex: 1; display: none; align-items: center; gap: 8px; font-size: .85rem; color: #9aa0c3; }
+        #zoom { flex: 1; }
+
+        #estado { color: #9aa0c3; font-size: .95rem; text-align: center; max-width: 480px; }
+        #error { color: #ff8a80; text-align: center; padding: 24px; display: none; }
+        #error button { display: block; margin: 14px auto 0; background: #3a3d63; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+
         #resultado { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
-                     justify-content: center; text-align: center; padding: 24px; z-index: 10; }
+                     justify-content: center; text-align: center; padding: 24px; z-index: 10; cursor: pointer; }
         #resultado.ok { background: #0f7a3d; } #resultado.ya { background: #b7791f; } #resultado.mal { background: #b3261e; }
         #resultado .foto { width: 110px; height: 110px; border-radius: 50%; object-fit: cover; background: #ffffff33;
                            display: flex; align-items: center; justify-content: center; font-size: 2.6rem; margin-bottom: 14px; }
         #resultado h2 { margin: 0 0 6px; font-size: 1.7rem; }
         #resultado p { margin: 4px 0; font-size: 1.05rem; opacity: .95; }
         #resultado .grande { font-size: 1.25rem; font-weight: 700; }
-        #error { color: #ff8a80; text-align: center; padding: 24px; display: none; }
+        #resultado .tocar { margin-top: 18px; font-size: .85rem; opacity: .75; }
+
         #elegir { position: fixed; inset: 0; background: #0d0e1aee; display: none; flex-direction: column;
-          align-items: center; justify-content: center; padding: 20px; z-index: 11; text-align: center; }
+                  align-items: center; justify-content: center; padding: 20px; z-index: 11; text-align: center; }
         #elegir h2 { margin: 0 0 4px; font-size: 1.3rem; }
         #elegir p { margin: 0 0 14px; color: #9aa0c3; }
         .opcion { width: 100%; max-width: 380px; background: #1d2040; border: 2px solid transparent; color: #fff;
@@ -44,150 +68,291 @@
 <header>
     <img id="logo" alt="" style="display:none;">
     <h1 id="cine">Puerta<small>Escaneo de credenciales</small></h1>
-    <button id="salir" onclick="cerrarSesion()" style="margin-left:auto;display:none;background:#3a3d63;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;">Salir</button>
+    <button onclick="cerrarSesion()">Salir</button>
 </header>
 <main>
-    <div id="lector"></div>
-    <div id="estado">Pedile a la persona que muestre su credencial de Cinemarketer.</div>
+    <div id="visor">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="marco"></div>
+        <div id="pista"></div>
+    </div>
+    <div class="controles">
+        <button id="btnLinterna" style="display:none;">🔦 Linterna</button>
+        <div id="zoomWrap"><span>Zoom</span><input id="zoom" type="range"></div>
+    </div>
+    <div id="estado">Pedile a la persona que muestre su credencial de Cinemarketer. Se lee en toda la pantalla, no hace falta centrarla.</div>
     <div id="error"></div>
 </main>
 <div id="resultado"></div>
 <div id="elegir"></div>
 
 <script src="js/config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
-    // La clave viene en el enlace (#k=... o ?k=...). Si el enlace se abre sin ella (favorito, app que lo recorta),
-// se usa la última clave que funcionó en este dispositivo.
-const claveUrl = new URLSearchParams(location.hash.replace(/^#/, '')).get('k')
-    || new URLSearchParams(location.search).get('k');
-if (claveUrl) { try { localStorage.setItem('puertaClave', claveUrl); } catch (e) {} }
-const clave = claveUrl || (() => { try { return localStorage.getItem('puertaClave'); } catch (e) { return null; } })();
-    // Sesión del personal del cine (cine-login.html). Si existe, manda sobre el enlace con clave.
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // Sesión del personal del cine (cine-login.html).
     const cineToken = localStorage.getItem('cineToken');
     function cerrarSesion() {
         localStorage.removeItem('cineToken');
         localStorage.removeItem('cineInfo');
         location.replace('cine-login.html');
     }
-let ocupado = false;
-let ultimo = { texto: null, hora: 0 };
 
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const PISTA = 'Acercá el QR a la cámara';
+    let ocupado = false;
+    let ultimo = { texto: null, hora: 0 };
+    let activo = false, track = null, detector = null, linternaOn = false, pistaTimer = null, cierre = null, cuadros = 0, wakeLock = null;
 
-function fallo(msg) {
-    $('lector').style.display = 'none';
-    $('estado').style.display = 'none';
-    $('error').style.display = 'block';
-    $('error').textContent = msg;
-}
+    function fallo(msg, conReintento) {
+        $('visor').style.display = 'none';
+        document.querySelector('.controles').style.display = 'none';
+        $('estado').style.display = 'none';
+        $('error').style.display = 'block';
+        $('error').innerHTML = esc(msg) + (conReintento ? '<button onclick="location.reload()">Reintentar</button>' : '');
+    }
 
-async function iniciar() {
+    function avisar(texto, ms) {
+        $('pista').textContent = texto;
+        clearTimeout(pistaTimer);
+        pistaTimer = setTimeout(() => { $('pista').textContent = PISTA; }, ms || 2500);
+    }
+
+    // ---------------------------------------------------------------- Cámara
+    async function abrirCamara() {
+        const intentos = [
+            { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false },
+            { video: { facingMode: { ideal: 'environment' } }, audio: false }
+        ];
+        let stream = null, ultimoError = null;
+        for (const c of intentos) {
+            try { stream = await navigator.mediaDevices.getUserMedia(c); break; }
+            catch (e) { ultimoError = e; if (e && e.name === 'NotAllowedError') break; }
+        }
+        if (!stream) throw ultimoError || new Error('Sin cámara');
+        const video = $('video');
+        video.srcObject = stream;
+        await video.play();
+        track = stream.getVideoTracks()[0];
+        await prepararControles();
+    }
+
+    // Foco y exposición continuos, linterna y zoom, solo si el celular los ofrece.
+    async function prepararControles() {
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        const ajustes = {};
+        if (caps.focusMode && caps.focusMode.includes('continuous')) ajustes.focusMode = 'continuous';
+        if (caps.exposureMode && caps.exposureMode.includes('continuous')) ajustes.exposureMode = 'continuous';
+        if (Object.keys(ajustes).length) { try { await track.applyConstraints({ advanced: [ajustes] }); } catch (e) {} }
+
+        if (caps.torch) $('btnLinterna').style.display = '';
+        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+            const z = $('zoom');
+            z.min = caps.zoom.min; z.max = Math.min(caps.zoom.max, 5); z.step = caps.zoom.step || 0.1;
+            const guardado = parseFloat(localStorage.getItem('cineZoom'));
+            const inicial = isFinite(guardado) ? guardado : 1.5;
+            z.value = Math.min(Math.max(inicial, caps.zoom.min), z.max);
+            aplicarZoom(z.value);
+            $('zoomWrap').style.display = 'flex';
+            z.oninput = () => aplicarZoom(z.value);
+        }
+    }
+    async function aplicarZoom(v) {
+        try { await track.applyConstraints({ advanced: [{ zoom: Number(v) }] }); localStorage.setItem('cineZoom', v); } catch (e) {}
+    }
+    $('btnLinterna').onclick = async () => {
+        linternaOn = !linternaOn;
         try {
-            let info;
-            if (cineToken) {
-                const r = await fetch(`${CONFIG.API_URL}/cine/me`, { headers: { 'Authorization': 'Bearer ' + cineToken }, cache: 'no-store' });
-                if (!r.ok) return cerrarSesion();
-                info = await r.json();
-                if (info.debeCambiarClave) return location.replace('cine-login.html');
-                $('salir').style.display = 'block';
-            } else {
-                if (!clave) return fallo('Ingresá con tu cuenta del cine en cine-login, o abrí el enlace completo que te dio Cinemarketer.');
-                const r = await fetch(`${CONFIG.API_URL}/public/puerta/info?k=${encodeURIComponent(clave)}`, { cache: 'no-store' });
-                if (!r.ok) return fallo('Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.');
-                info = await r.json();
-            }
-            $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
-        if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
-    } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.'); }
-
-    const lector = new Html5Qrcode('lector');
-    try {
-        await lector.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } },
-            texto => alEscanear(texto), () => {});
-    } catch (e) {
-        fallo('No se pudo abrir la cámara. Dale permiso al navegador para usarla y volvé a abrir esta página.');
-    }
-}
-
-function tokenDe(texto) {
-    try { return new URL(texto).searchParams.get('t'); } catch (e) { return null; }
-}
-
-async function alEscanear(texto) {
-    const ahora = Date.now();
-    if (ocupado || (texto === ultimo.texto && ahora - ultimo.hora < 6000)) return;
-    ultimo = { texto, hora: ahora };
-    const t = tokenDe(texto);
-    if (!t) return mostrar({ estado: 'INVALIDA', mensaje: 'Este código no es una credencial de Cinemarketer.' });
-    ocupado = true;
-    enviar(t, null);
-}
-
-async function enviar(t, funcionId) {
-    try {
-                    const f = funcionId == null ? null : String(funcionId);
-            const r = cineToken
-                ? await fetch(`${CONFIG.API_URL}/cine/escanear`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cineToken },
-                    body: JSON.stringify({ t, f })
-                })
-                : await fetch(`${CONFIG.API_URL}/public/puerta/escanear`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ k: clave, t, f })
-                });
-            if (cineToken && r.status === 401) return cerrarSesion();
-            const d = await r.json();
-            if (cineToken && !r.ok) return mostrar({ estado: 'ERROR', mensaje: d.message || 'No se pudo registrar.' });
-        if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
-        else mostrar(d);
-    } catch (e) {
-        mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
-    }
-}
-
-// Varias funciones en ventana: el boletero elige la correspondiente y confirma.
-let eleccion = null;
-function mostrarOpciones(d, t) {
-    eleccion = null;
-    const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
-    $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>¿A qué función entra?</p>
-        ${d.opciones.map(o => `<button class="opcion" data-id="${o.id}"><b>${esc(o.horario)}</b>${esc(o.pelicula)}</button>`).join('')}
-        <div class="acciones"><button id="btnCancelar">Cancelar</button><button id="btnConfirmar" disabled>Confirmar</button></div>`;
-    $('elegir').style.display = 'flex';
-    $('elegir').querySelectorAll('.opcion').forEach(b => b.onclick = () => {
-        $('elegir').querySelectorAll('.opcion').forEach(x => x.classList.remove('sel'));
-        b.classList.add('sel');
-        eleccion = Number(b.dataset.id);
-        $('btnConfirmar').disabled = false;
-    });
-    $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; ocupado = false; };
-    $('btnConfirmar').onclick = () => {
-        if (eleccion == null) return;
-        $('elegir').style.display = 'none';
-        enviar(t, eleccion);
+            await track.applyConstraints({ advanced: [{ torch: linternaOn }] });
+            $('btnLinterna').classList.toggle('on', linternaOn);
+        } catch (e) { linternaOn = !linternaOn; }
     };
-}
 
-function mostrar(d) {
-    const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
-    const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
-    const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
-                           : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
-    $('resultado').className = clase;
-    $('resultado').innerHTML = `${foto}<h2>${titulo}</h2>
-        ${d.nombre ? `<p class="grande">${esc(d.nombre)}</p>` : ''}
-        ${d.pelicula ? `<p>${esc(d.pelicula)} · ${esc(d.horario)}</p>` : ''}
-        <p>${esc(d.mensaje)}</p>
-        ${d.visitasEnElCine ? `<p>Lleva ${d.visitasEnElCine} ${d.visitasEnElCine === 1 ? 'visita' : 'visitas'} en este cine.</p>` : ''}`;
-    $('resultado').style.display = 'flex';
-    if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
-    setTimeout(() => { $('resultado').style.display = 'none'; ocupado = false; }, 3000);
-}
+    // Que la pantalla no se apague mientras se escanea en la puerta.
+    async function mantenerEncendida() {
+        try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            mantenerEncendida();
+            const v = $('video'); if (v && v.paused) v.play().catch(() => {});
+        }
+    });
 
-iniciar();
+    // ---------------------------------------------------------------- Lectura
+    const lienzo = document.createElement('canvas');
+    const ctx = lienzo.getContext('2d', { willReadFrequently: true });
+
+    function leerConJsQr() {
+        if (typeof jsQR !== 'function') return null;
+        const v = $('video');
+        const escala = Math.min(1, 1280 / v.videoWidth);
+        lienzo.width = Math.round(v.videoWidth * escala);
+        lienzo.height = Math.round(v.videoHeight * escala);
+        ctx.drawImage(v, 0, 0, lienzo.width, lienzo.height);
+        const img = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
+        const q = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        return q ? q.data : null;
+    }
+
+    async function leerFotograma() {
+        cuadros++;
+        if (detector) {
+            const r = await detector.detect($('video'));
+            if (r.length) return r[0].rawValue;
+            // Si el detector nativo no lo ve, cada tanto se prueba también con el decodificador de respaldo.
+            return cuadros % 3 === 0 ? leerConJsQr() : null;
+        }
+        return leerConJsQr();
+    }
+
+    async function ciclo() {
+        if (!activo) return;
+        try {
+            const v = $('video');
+            if (!ocupado && !document.hidden && v.readyState >= 2 && v.videoWidth) {
+                const texto = await leerFotograma();
+                if (texto) alEscanear(texto);
+            }
+        } catch (e) { /* un fotograma que falla no frena el lector */ }
+        setTimeout(ciclo, detector ? 70 : 100);
+    }
+
+    // Acepta la URL completa, una URL sin esquema o el token solo.
+    function tokenDe(texto) {
+        texto = String(texto || '').trim();
+        try { const t = new URL(texto).searchParams.get('t'); if (t) return t; } catch (e) {}
+        const m = /[?&#]t=([A-Za-z0-9_\-.]+)/.exec(texto);
+        if (m) return m[1];
+        if (/^[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}$/.test(texto)) return texto;
+        return null;
+    }
+
+    function alEscanear(texto) {
+        const ahora = Date.now();
+        if (ocupado) return;
+        if (texto === ultimo.texto && ahora - ultimo.hora < 4000) return;
+        ultimo = { texto, hora: ahora };
+        const t = tokenDe(texto);
+        if (!t) return avisar('Ese código no es una credencial de Cinemarketer.', 2500);
+        ocupado = true;
+        if (navigator.vibrate) navigator.vibrate(40);
+        avisar('Leído, verificando…', 8000);
+        enviar(t, null);
+    }
+
+    // ---------------------------------------------------------------- Registro
+    async function enviar(t, funcionId) {
+        try {
+            const f = funcionId == null ? null : String(funcionId);
+            const r = await fetch(`${CONFIG.API_URL}/cine/escanear`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cineToken },
+                body: JSON.stringify({ t, f })
+            });
+            if (r.status === 401) return cerrarSesion();
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) return mostrar({ estado: 'ERROR', mensaje: d.message || 'No se pudo registrar.' });
+            if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
+            else mostrar(d);
+        } catch (e) {
+            mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
+        }
+    }
+
+    // Varias funciones en ventana: el boletero elige la correspondiente y confirma.
+    let eleccion = null;
+    function mostrarOpciones(d, t) {
+        eleccion = null;
+        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
+        $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>¿A qué función entra?</p>
+            ${d.opciones.map(o => `<button class="opcion" data-id="${o.id}"><b>${esc(o.horario)}</b>${esc(o.pelicula)}</button>`).join('')}
+            <div class="acciones"><button id="btnCancelar">Cancelar</button><button id="btnConfirmar" disabled>Confirmar</button></div>`;
+        $('elegir').style.display = 'flex';
+        $('elegir').querySelectorAll('.opcion').forEach(b => b.onclick = () => {
+            $('elegir').querySelectorAll('.opcion').forEach(x => x.classList.remove('sel'));
+            b.classList.add('sel');
+            eleccion = Number(b.dataset.id);
+            $('btnConfirmar').disabled = false;
+        });
+        $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; liberar(); };
+        $('btnConfirmar').onclick = () => {
+            if (eleccion == null) return;
+            $('elegir').style.display = 'none';
+            enviar(t, eleccion);
+        };
+    }
+
+    function liberar() {
+        ocupado = false;
+        ultimo.hora = Date.now();
+        avisar(PISTA, 100);
+    }
+
+    function cerrarResultado() {
+        clearTimeout(cierre);
+        $('resultado').style.display = 'none';
+        liberar();
+    }
+    $('resultado').addEventListener('click', cerrarResultado);
+
+    function mostrar(d) {
+        const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
+        const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
+        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
+                               : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
+        $('resultado').className = clase;
+        $('resultado').innerHTML = `${foto}<h2>${titulo}</h2>
+            ${d.nombre ? `<p class="grande">${esc(d.nombre)}</p>` : ''}
+            ${d.pelicula ? `<p>${esc(d.pelicula)} · ${esc(d.horario)}</p>` : ''}
+            <p>${esc(d.mensaje)}</p>
+            ${d.visitasEnElCine ? `<p>Lleva ${d.visitasEnElCine} ${d.visitasEnElCine === 1 ? 'visita' : 'visitas'} en este cine.</p>` : ''}
+            <p class="tocar">Tocá para escanear el siguiente</p>`;
+        $('resultado').style.display = 'flex';
+        if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
+        clearTimeout(cierre);
+        cierre = setTimeout(cerrarResultado, 3000);
+    }
+
+    // ---------------------------------------------------------------- Arranque
+    async function iniciar() {
+        if (!cineToken) return cerrarSesion();
+        $('pista').textContent = PISTA;
+        try {
+            const r = await fetch(`${CONFIG.API_URL}/cine/me`, { headers: { 'Authorization': 'Bearer ' + cineToken }, cache: 'no-store' });
+            if (r.status === 401 || r.status === 403) return cerrarSesion();
+            if (!r.ok) throw new Error('http ' + r.status);
+            const info = await r.json();
+            if (info.debeCambiarClave) return location.replace('cine-login.html');
+            $('cine').innerHTML = `${esc(info.cine)}<small>Escaneo de credenciales</small>`;
+            if (info.logoUrl) { $('logo').src = info.logoUrl; $('logo').style.display = 'block'; }
+        } catch (e) { return fallo('No se pudo conectar. Revisá la conexión a internet.', true); }
+
+        // Detector nativo del navegador (Chrome y Android): mucho más rápido y tolerante que un decodificador en JavaScript.
+        if ('BarcodeDetector' in window) {
+            try {
+                const formatos = await BarcodeDetector.getSupportedFormats();
+                if (formatos.includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] });
+            } catch (e) {}
+        }
+        if (!detector && typeof jsQR !== 'function') return fallo('Este navegador no puede leer códigos QR. Usá Chrome o Safari actualizados.');
+
+        try {
+            await abrirCamara();
+        } catch (e) {
+            const msg = e && e.name === 'NotAllowedError' ? 'Dale permiso al navegador para usar la cámara y volvé a abrir esta pantalla.'
+                      : e && e.name === 'NotFoundError' ? 'Este dispositivo no tiene cámara disponible.'
+                      : 'No se pudo abrir la cámara. Cerrá otras apps que la estén usando y reintentá.';
+            return fallo(msg, true);
+        }
+        mantenerEncendida();
+        activo = true;
+        ciclo();
+    }
+
+    iniciar();
 </script>
+<script src="js/cine-pwa.js"></script>
 </body>
 </html>
