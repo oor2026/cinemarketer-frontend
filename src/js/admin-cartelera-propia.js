@@ -51,6 +51,7 @@ const adminCarteleraPropia = (() => {
             <button style="${btn}" onclick="adminCarteleraPropia.formCine(null)"><i class="fas fa-plus"></i> Nuevo cine</button>
             ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.formCine(${c.id})"><i class="fas fa-pen"></i> Editar cine y precios</button>` : ''}
             ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.enlacePuerta(false)"><i class="fas fa-door-open"></i> Enlace de puerta</button>` : ''}
+            ${c ? `<button style="${btn2}" onclick="adminCarteleraPropia.personal()"><i class="fas fa-users"></i> Personal</button>` : ''}
           </div>
           ${c ? `<p style="margin:.7rem 0 0;color:#566;">${esc(c.address)} · Precios: 2D ${c.precios['2D'] ?? '—'} · 3D ${c.precios['3D'] ?? '—'}</p>` : ''}
         </div>`;
@@ -334,6 +335,82 @@ const adminCarteleraPropia = (() => {
             } catch (e) { toast(e.message, 'error'); }
         }
 
+        // ---------- Personal del cine (cuentas que ingresan por cine-login) ----------
+        const TIPOS = { SCANNER: 'Escaneador', ADMIN: 'Administrador' };
+
+        async function personal() {
+            const c = cineActual();
+            if (!c) return;
+            try {
+                const lista = await api(`/cines/${c.id}/personal`, { headers: H() });
+                modal(`<h3 style="margin-top:0;">Personal — ${esc(c.name)}</h3>
+                    ${lista.map(p => `<div style="border:1px solid #e3e8f0;border-radius:10px;padding:.6rem .7rem;margin-bottom:.5rem;${p.active ? '' : 'opacity:.55;'}">
+                        <b>${esc(p.name)}</b> <span style="color:#667;font-size:.85rem;">${esc(p.email)}</span><br>
+                        <select onchange="adminCarteleraPropia.cambiarTipo(${p.id}, this.value)" style="${css}width:auto;margin:.35rem .3rem 0 0;">
+                            ${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${p.type === k ? 'selected' : ''}>${v}</option>`).join('')}
+                        </select>
+                        <button style="${btn2}" onclick="adminCarteleraPropia.reiniciarClave(${p.id})">Reiniciar clave</button>
+                        <button style="${btn2}" onclick="adminCarteleraPropia.alternarActivo(${p.id}, ${!p.active})">${p.active ? 'Desactivar' : 'Activar'}</button>
+                        <div style="font-size:.78rem;color:#889;margin-top:.25rem;">${p.mustChangePassword ? 'Aún no cambió la clave temporal' : 'Clave propia'}${p.lastLoginAt ? ' · último ingreso ' + esc(p.lastLoginAt.replace('T', ' ').slice(0, 16)) : ' · nunca ingresó'}</div>
+                    </div>`).join('') || '<p style="color:#778;">Todavía no hay cuentas para este cine.</p>'}
+                    <hr style="border:0;border-top:1px solid #e3e8f0;margin:.9rem 0;">
+                    <b style="font-size:.9rem;">Nueva cuenta</b>
+                    <input id="ps_name" placeholder="Nombre" style="${css}margin:.4rem 0;">
+                    <input id="ps_email" type="email" placeholder="Email" style="${css}margin-bottom:.4rem;">
+                    <select id="ps_type" style="${css}margin-bottom:.6rem;">
+                        <option value="SCANNER">Escaneador (solo escanea en la puerta)</option>
+                        <option value="ADMIN">Administrador (panel del cine, también escanea)</option>
+                    </select>
+                    <div style="text-align:right;">
+                        <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cerrar</button>
+                        <button style="${btn}" onclick="adminCarteleraPropia.crearPersonal()">Crear cuenta</button>
+                    </div>`);
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+    function mostrarClave(nombre, email, clave, emailEnviado) {
+        const login = new URL('../cine-login.html', window.location.href).href;
+        const aviso = emailEnviado
+            ? `<p style="font-size:.85rem;color:#1a7f4b;">✔ Le enviamos estos datos por mail a ${esc(email)}.</p>`
+            : `<p style="font-size:.85rem;color:#b3261e;">⚠ No se pudo enviar el mail (o la cuenta está desactivada). Pasale los datos vos.</p>`;
+        modal(`<h3 style="margin-top:0;">Clave temporal</h3>
+            <p style="font-size:.9rem;color:#445;">Estos son los datos de <b>${esc(nombre)}</b>. <b>La clave no se vuelve a mostrar</b>: en su primer ingreso va a tener que elegir una propia.</p>
+            ${aviso}
+                <textarea id="ps_datos" readonly rows="4" style="${css}">Ingreso: ${login}\nEmail: ${email}\nClave temporal: ${clave}</textarea>
+                <div style="text-align:right;margin-top:.8rem;">
+                    <button style="${btn2}" onclick="adminCarteleraPropia.personal()">Volver</button>
+                    <button style="${btn}" onclick="navigator.clipboard.writeText(document.getElementById('ps_datos').value);toast('Datos copiados','success')">Copiar</button>
+                </div>`);
+        }
+
+        async function crearPersonal() {
+            const c = cineActual();
+            const body = { name: document.getElementById('ps_name').value.trim(), email: document.getElementById('ps_email').value.trim(),
+                type: document.getElementById('ps_type').value };
+            try {
+                const r = await api(`/cines/${c.id}/personal`, { method: 'POST', headers: HJ(), body: JSON.stringify(body) });
+            mostrarClave(r.personal.name, r.personal.email, r.claveTemporal, r.emailEnviado);
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function cambiarTipo(id, tipo) {
+            try { await api(`/personal/${id}`, { method: 'PUT', headers: HJ(), body: JSON.stringify({ type: tipo }) }); toast('Permiso actualizado', 'success'); }
+            catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function alternarActivo(id, activo) {
+            try { await api(`/personal/${id}`, { method: 'PUT', headers: HJ(), body: JSON.stringify({ active: activo }) }); personal(); }
+            catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function reiniciarClave(id) {
+            if (!confirm('Se genera una clave temporal nueva y la actual deja de funcionar. ¿Continuar?')) return;
+            try {
+                const r = await api(`/personal/${id}/reiniciar-clave`, { method: 'POST', headers: H() });
+            mostrarClave(r.personal.name, r.personal.email, r.claveTemporal, r.emailEnviado);
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
     // ---------- Modal ----------
     function modal(inner) {
         cerrar();
@@ -347,5 +424,6 @@ const adminCarteleraPropia = (() => {
 
     return { init, elegirCine, formCine, guardarCine, formPelicula, guardarPelicula, quitarPelicula,
         buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb, enlacePuerta,
+        personal, crearPersonal, cambiarTipo, alternarActivo, reiniciarClave,
         formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar };
 })();
