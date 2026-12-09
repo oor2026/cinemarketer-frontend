@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <script>
+        // El subdominio de cines entra directo al login del personal de los cines.
+        if (location.hostname.indexOf('cines.') === 0) location.replace('/cine-login');
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Cinemarketer — Lo mejor del cine está en vos | Votá, ganá premios</title>
 

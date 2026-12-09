@@ -1,7 +1,7 @@
 {
   "id": "/cine-login",
-  "name": "Cinemarketer Cine",
-  "short_name": "Cine",
+  "name": "Mi Cine",
+  "short_name": "Mi Cine",
   "description": "Escaneo de credenciales y panel para cines, cines club y organizadores.",
   "start_url": "/cine-login",
   "scope": "/",

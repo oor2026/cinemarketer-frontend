@@ -2,12 +2,18 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <script>
+    // La app del cine vive en su propio subdominio.
+    if (location.hostname === 'cinemarketer.com.ar' || location.hostname === 'www.cinemarketer.com.ar') {
+        location.replace('https://cines.cinemarketer.com.ar' + location.pathname + location.search);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0d0e1a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Cine">
+  <meta name="apple-mobile-web-app-title" content="Mi Cine">
   <title>Panel del cine — Cinemarketer</title>
   <link rel="manifest" href="cine-manifest.json">
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
