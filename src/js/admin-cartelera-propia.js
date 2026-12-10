@@ -441,7 +441,6 @@ const adminCarteleraPropia = (() => {
         VENCIDO: ['Vencido', '#667', '#eef0f4'], ANULADO: ['Anulado', '#b33', '#fdeaea']
     };
     const fechaHora = s => s ? s.replace('T', ' ').slice(0, 16) : '—';
-    const pesos = n => '$' + Math.round(n).toLocaleString('es-AR');
 
     async function seccionPremios(c) {
         if (!c) return `<div style="${card}">Elegí un cine para ver sus premios.</div>`;
@@ -459,7 +458,7 @@ const adminCarteleraPropia = (() => {
                 <div>
                   <b>${esc(p.name)}</b>
                   <span style="font-size:.78rem;padding:1px 8px;border-radius:10px;background:${p.active ? '#e6f6ed' : '#eef0f4'};color:${p.active ? '#1a7f4b' : '#667'};">${p.active ? 'Activo' : 'Inactivo'}</span>
-                  <div style="font-size:.85rem;color:#566;margin-top:.2rem;">${p.visitsRequired} visitas · valor de referencia ${p.referenceValue != null ? pesos(p.referenceValue) : '—'} · Cinemarketer cubre ${p.coveredPercent}%</div>
+                  <div style="font-size:.85rem;color:#566;margin-top:.2rem;">${p.visitsRequired} ${p.visitsRequired === 1 ? 'visita' : 'visitas'}</div>
                   ${p.description ? `<div style="font-size:.8rem;color:#778;margin-top:.2rem;">${esc(p.description)}</div>` : ''}
                 </div>
                 <div>
@@ -472,18 +471,17 @@ const adminCarteleraPropia = (() => {
         const filas = canjes.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:.85rem;">
               <tr style="text-align:left;color:#667;">
                 <th style="padding:.4rem .3rem;font-weight:500;">Fecha</th><th style="font-weight:500;">Usuario</th><th style="font-weight:500;">Premio</th>
-                <th style="font-weight:500;">Visitas</th><th style="font-weight:500;">Estado</th><th style="font-weight:500;">A cargo de Cinemarketer</th>
+                <th style="font-weight:500;">Visitas</th><th style="font-weight:500;">Estado</th>
                 <th style="font-weight:500;">Detalle</th><th></th></tr>
               ${canjes.map(x => {
                   const e = ESTADOS[x.status] || [x.status, '#667', '#eef0f4'];
                   const detalle = x.status === 'ENTREGADO' ? 'Entregado ' + fechaHora(x.deliveredAt)
                       : x.status === 'ANULADO' ? fechaHora(x.cancelledAt) + (x.cancelReason ? ' · ' + esc(x.cancelReason) : '') : '';
-                  const cargo = x.referenceValue != null ? pesos(x.referenceValue * x.coveredPercent / 100) : '—';
                   return `<tr style="border-top:1px solid #e3e8f0;">
                       <td style="padding:.45rem .3rem;white-space:nowrap;">${fechaHora(x.createdAt)}</td>
                       <td>Usuario #${x.userId}</td><td>${esc(x.prizeName)}</td><td>${x.visitsUsed}</td>
                       <td><span style="font-size:.78rem;padding:1px 8px;border-radius:10px;background:${e[2]};color:${e[1]};">${e[0]}</span></td>
-                      <td>${cargo}</td><td style="color:#667;">${detalle}</td>
+                      <td style="color:#667;">${detalle}</td>
                       <td>${x.status === 'PENDIENTE' ? `<button style="${btn2}" onclick="adminCarteleraPropia.formAnular(${x.id})">Anular</button>` : ''}</td></tr>`;
               }).join('')}</table></div>`
             : '<p style="color:#778;margin:0;">Todavía no hay canjes.</p>';
@@ -496,14 +494,13 @@ const adminCarteleraPropia = (() => {
     }
 
     function formPremio(id) {
-        const p = id ? st.premios.find(x => x.id === id) : { visitsRequired: 3, coveredPercent: 0 };
+        const p = id ? st.premios.find(x => x.id === id) : { visitsRequired: 3 };
         const f = (k, label, v) => `<label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">${label}
             <input id="pr_${k}" value="${esc(v ?? '')}" style="${css}"></label>`;
         modal(`<h3 style="margin-top:0;">${id ? 'Editar' : 'Nuevo'} premio</h3>
             ${f('name', 'Nombre (ej. Entrada gratis)', p.name)}
             ${f('description', 'Descripción (opcional)', p.description)}
-            <div style="display:flex;gap:.6rem;">${f('visitsRequired', 'Visitas necesarias', p.visitsRequired)}${f('coveredPercent', '% que cubre Cinemarketer', p.coveredPercent)}</div>
-            ${f('referenceValue', 'Valor de referencia de la entrada ($)', p.referenceValue)}
+            ${f('visitsRequired', 'Visitas necesarias', p.visitsRequired)}
             ${id ? '' : '<div style="font-size:.8rem;color:#778;">El premio se crea inactivo. Se activa desde la lista.</div>'}
             <div style="text-align:right;margin-top:.8rem;">
               <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
@@ -512,8 +509,7 @@ const adminCarteleraPropia = (() => {
 
     async function guardarPremio(id) {
         const v = k => document.getElementById('pr_' + k).value.trim();
-        const body = { name: v('name'), description: v('description'), visitsRequired: v('visitsRequired'),
-            coveredPercent: v('coveredPercent'), referenceValue: v('referenceValue') };
+        const body = { name: v('name'), description: v('description'), visitsRequired: v('visitsRequired') };
         try {
             await apiV(id ? `/premios/${id}` : `/cines/${st.cine}/premios`,
                 { method: id ? 'PUT' : 'POST', headers: HJ(), body: JSON.stringify(body) });
@@ -524,8 +520,7 @@ const adminCarteleraPropia = (() => {
     async function alternarPremio(id) {
         const p = st.premios.find(x => x.id === id);
         if (!p.active && !confirm('Todavía no se puede entregar el canje en la puerta: los canjes que se generen van a quedar pendientes. ¿Activar igual?')) return;
-        const body = { name: p.name, description: p.description, visitsRequired: p.visitsRequired,
-            coveredPercent: p.coveredPercent, referenceValue: p.referenceValue, active: !p.active };
+        const body = { name: p.name, description: p.description, visitsRequired: p.visitsRequired, active: !p.active };
         try {
             await apiV(`/premios/${id}`, { method: 'PUT', headers: HJ(), body: JSON.stringify(body) });
             render();
