@@ -55,9 +55,11 @@ const adminCarteleraPropia = (() => {
           ${c ? `<p style="margin:.7rem 0 0;color:#566;">${esc(c.address)} · Precios: 2D ${c.precios['2D'] ?? '—'} · 3D ${c.precios['3D'] ?? '—'}</p>` : ''}
         </div>`;
         html += `<div style="display:flex;gap:.3rem;border-bottom:1px solid #e3e8f0;margin-bottom:1rem;">
-            ${tabBtn('cartelera', 'fa-film', 'Cartelera')}${tabBtn('metricas', 'fa-chart-column', 'Métricas')}</div>`;
+            ${tabBtn('cartelera', 'fa-film', 'Cartelera')}${tabBtn('metricas', 'fa-chart-column', 'Métricas')}${tabBtn('premios', 'fa-gift', 'Premios y canjes')}</div>`;
         if (st.tab === 'metricas') {
             html += await seccionMetricas(c);
+        } else if (st.tab === 'premios') {
+            html += await seccionPremios(c);
         } else {
             html += seccionPeliculas();
             if (c) html += await seccionFunciones(c);
@@ -426,6 +428,127 @@ const adminCarteleraPropia = (() => {
     function elegirPeriodo(p) { st.per = p; render(); }
     function actualizarMetricas() { st.metricas = null; render(); }
 
+    // ---------- Premios y canjes del programa de visitas ----------
+    async function apiV(path, opts = {}) {
+        const r = await fetch(`${CONFIG.API_URL}/admin/visitas${path}`, { ...opts });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'Error');
+        return data;
+    }
+
+    const ESTADOS = {
+        PENDIENTE: ['Pendiente', '#b36b00', '#fff4e0'], ENTREGADO: ['Entregado', '#1a7f4b', '#e6f6ed'],
+        VENCIDO: ['Vencido', '#667', '#eef0f4'], ANULADO: ['Anulado', '#b33', '#fdeaea']
+    };
+    const fechaHora = s => s ? s.replace('T', ' ').slice(0, 16) : '—';
+    const pesos = n => '$' + Math.round(n).toLocaleString('es-AR');
+
+    async function seccionPremios(c) {
+        if (!c) return `<div style="${card}">Elegí un cine para ver sus premios.</div>`;
+        let premios = [], canjes = [];
+        try {
+            [premios, canjes] = await Promise.all([
+                apiV(`/cines/${c.id}/premios`, { headers: H() }),
+                apiV(`/cines/${c.id}/canjes`, { headers: H() })
+            ]);
+        } catch (e) { return `<div style="${card}color:#b33;">${esc(e.message)}</div>`; }
+        st.premios = premios;
+
+        const lista = premios.length ? premios.map(p => `<div style="border:1px solid #e3e8f0;border-radius:10px;padding:.7rem .8rem;margin-bottom:.5rem;${p.active ? '' : 'opacity:.75;'}">
+              <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center;">
+                <div>
+                  <b>${esc(p.name)}</b>
+                  <span style="font-size:.78rem;padding:1px 8px;border-radius:10px;background:${p.active ? '#e6f6ed' : '#eef0f4'};color:${p.active ? '#1a7f4b' : '#667'};">${p.active ? 'Activo' : 'Inactivo'}</span>
+                  <div style="font-size:.85rem;color:#566;margin-top:.2rem;">${p.visitsRequired} visitas · valor de referencia ${p.referenceValue != null ? pesos(p.referenceValue) : '—'} · Cinemarketer cubre ${p.coveredPercent}%</div>
+                  ${p.description ? `<div style="font-size:.8rem;color:#778;margin-top:.2rem;">${esc(p.description)}</div>` : ''}
+                </div>
+                <div>
+                  <button style="${btn2}" onclick="adminCarteleraPropia.formPremio(${p.id})">Editar</button>
+                  <button style="${btn2}" onclick="adminCarteleraPropia.alternarPremio(${p.id})">${p.active ? 'Desactivar' : 'Activar'}</button>
+                </div>
+              </div></div>`).join('')
+            : '<p style="color:#778;margin:0;">Este cine todavía no tiene premios cargados.</p>';
+
+        const filas = canjes.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:.85rem;">
+              <tr style="text-align:left;color:#667;">
+                <th style="padding:.4rem .3rem;font-weight:500;">Fecha</th><th style="font-weight:500;">Usuario</th><th style="font-weight:500;">Premio</th>
+                <th style="font-weight:500;">Visitas</th><th style="font-weight:500;">Estado</th><th style="font-weight:500;">A cargo de Cinemarketer</th>
+                <th style="font-weight:500;">Detalle</th><th></th></tr>
+              ${canjes.map(x => {
+                  const e = ESTADOS[x.status] || [x.status, '#667', '#eef0f4'];
+                  const detalle = x.status === 'ENTREGADO' ? 'Entregado ' + fechaHora(x.deliveredAt)
+                      : x.status === 'ANULADO' ? fechaHora(x.cancelledAt) + (x.cancelReason ? ' · ' + esc(x.cancelReason) : '') : '';
+                  const cargo = x.referenceValue != null ? pesos(x.referenceValue * x.coveredPercent / 100) : '—';
+                  return `<tr style="border-top:1px solid #e3e8f0;">
+                      <td style="padding:.45rem .3rem;white-space:nowrap;">${fechaHora(x.createdAt)}</td>
+                      <td>Usuario #${x.userId}</td><td>${esc(x.prizeName)}</td><td>${x.visitsUsed}</td>
+                      <td><span style="font-size:.78rem;padding:1px 8px;border-radius:10px;background:${e[2]};color:${e[1]};">${e[0]}</span></td>
+                      <td>${cargo}</td><td style="color:#667;">${detalle}</td>
+                      <td>${x.status === 'PENDIENTE' ? `<button style="${btn2}" onclick="adminCarteleraPropia.formAnular(${x.id})">Anular</button>` : ''}</td></tr>`;
+              }).join('')}</table></div>`
+            : '<p style="color:#778;margin:0;">Todavía no hay canjes.</p>';
+
+        return `<div style="${card}"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.7rem;">
+                <strong>Premios de ${esc(c.name)}</strong>
+                <button style="${btn}" onclick="adminCarteleraPropia.formPremio(null)"><i class="fas fa-plus"></i> Nuevo premio</button></div>
+                ${lista}</div>
+            <div style="${card}"><strong style="display:block;margin-bottom:.7rem;">Canjes (últimos 200)</strong>${filas}</div>`;
+    }
+
+    function formPremio(id) {
+        const p = id ? st.premios.find(x => x.id === id) : { visitsRequired: 3, coveredPercent: 0 };
+        const f = (k, label, v) => `<label style="display:block;margin-bottom:.6rem;font-size:.85rem;color:#445;">${label}
+            <input id="pr_${k}" value="${esc(v ?? '')}" style="${css}"></label>`;
+        modal(`<h3 style="margin-top:0;">${id ? 'Editar' : 'Nuevo'} premio</h3>
+            ${f('name', 'Nombre (ej. Entrada gratis)', p.name)}
+            ${f('description', 'Descripción (opcional)', p.description)}
+            <div style="display:flex;gap:.6rem;">${f('visitsRequired', 'Visitas necesarias', p.visitsRequired)}${f('coveredPercent', '% que cubre Cinemarketer', p.coveredPercent)}</div>
+            ${f('referenceValue', 'Valor de referencia de la entrada ($)', p.referenceValue)}
+            ${id ? '' : '<div style="font-size:.8rem;color:#778;">El premio se crea inactivo. Se activa desde la lista.</div>'}
+            <div style="text-align:right;margin-top:.8rem;">
+              <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.guardarPremio(${id || 'null'})">Guardar</button></div>`);
+    }
+
+    async function guardarPremio(id) {
+        const v = k => document.getElementById('pr_' + k).value.trim();
+        const body = { name: v('name'), description: v('description'), visitsRequired: v('visitsRequired'),
+            coveredPercent: v('coveredPercent'), referenceValue: v('referenceValue') };
+        try {
+            await apiV(id ? `/premios/${id}` : `/cines/${st.cine}/premios`,
+                { method: id ? 'PUT' : 'POST', headers: HJ(), body: JSON.stringify(body) });
+            cerrar(); toast('Premio guardado', 'success'); render();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function alternarPremio(id) {
+        const p = st.premios.find(x => x.id === id);
+        if (!p.active && !confirm('Todavía no se puede entregar el canje en la puerta: los canjes que se generen van a quedar pendientes. ¿Activar igual?')) return;
+        const body = { name: p.name, description: p.description, visitsRequired: p.visitsRequired,
+            coveredPercent: p.coveredPercent, referenceValue: p.referenceValue, active: !p.active };
+        try {
+            await apiV(`/premios/${id}`, { method: 'PUT', headers: HJ(), body: JSON.stringify(body) });
+            render();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function formAnular(id) {
+        modal(`<h3 style="margin-top:0;">Anular canje</h3>
+            <p style="font-size:.9rem;color:#445;">Las visitas vuelven a la persona. El motivo queda registrado.</p>
+            <textarea id="an_motivo" rows="3" maxlength="200" placeholder="Motivo (obligatorio)" style="${css}"></textarea>
+            <div style="text-align:right;margin-top:.8rem;">
+              <button style="${btn2}" onclick="adminCarteleraPropia.cerrar()">Cancelar</button>
+              <button style="${btn}" onclick="adminCarteleraPropia.anularCanje(${id})">Anular canje</button></div>`);
+    }
+
+    async function anularCanje(id) {
+        const motivo = document.getElementById('an_motivo').value.trim();
+        try {
+            await apiV(`/canjes/${id}/anular`, { method: 'POST', headers: HJ(), body: JSON.stringify({ motivo }) });
+            cerrar(); toast('Canje anulado', 'success'); render();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
     // ---------- Modal ----------
     function modal(inner) {
         cerrar();
@@ -441,5 +564,6 @@ const adminCarteleraPropia = (() => {
         buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb,
         personal, crearPersonal, cambiarTipo, alternarActivo, reiniciarClave,
         formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar,
-        elegirTab, elegirPeriodo, actualizarMetricas };
+        elegirTab, elegirPeriodo, actualizarMetricas,
+        formPremio, guardarPremio, alternarPremio, formAnular, anularCanje };
 })();

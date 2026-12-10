@@ -593,15 +593,18 @@ window._cargarCanjeadosClubBeneficios = async function() {
     // esta función corre antes de que eso pase, se asume false (más
     // seguro pedir de menos que pegarle a un endpoint sin permiso).
         try {
-            const [resComunes, resPremium, resSorteos] = await Promise.all([
+            const [resComunes, resPremium, resSorteos, resVisitas] = await Promise.all([
                 fetch(`${CONFIG.API_URL}/redemptions/me`, { headers: { 'Authorization': `Bearer ${token}` } }),
                 fetch(`${CONFIG.API_URL}/premium/rewards/redemptions/me`, { headers: { 'Authorization': `Bearer ${token}` } }),
-                fetch(`${CONFIG.API_URL}/premium/rewards/draws/me`, { headers: { 'Authorization': `Bearer ${token}` } })
+                fetch(`${CONFIG.API_URL}/premium/rewards/draws/me`, { headers: { 'Authorization': `Bearer ${token}` } }),
+                // Canjes por visitas a cines: si falla, el historial sigue funcionando con las otras tres fuentes.
+                fetch(`${CONFIG.API_URL}/premios-visitas/mis-canjes`, { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null)
             ]);
 
             const comunes = resComunes.ok ? await resComunes.json() : [];
             const premium = resPremium.ok ? await resPremium.json() : [];
             const sorteos = resSorteos.ok ? await resSorteos.json() : [];
+            const visitas = resVisitas && resVisitas.ok ? await resVisitas.json() : [];
 
         const premiumNorm = premium.map(p => ({
             rewardName: p.rewardName, rewardImageUrl: p.rewardImageUrl || null,
@@ -616,7 +619,17 @@ window._cargarCanjeadosClubBeneficios = async function() {
             tipoBadge: s.won ? '🏆 Ganador' : '🎲 Sorteo'
         }));
 
-                const todos = [...comunes, ...premiumNorm, ...sorteosNorm]
+        // Canjes por visitas: los estados se traducen a los que ya conoce la lista (misma etiqueta y color).
+        const ESTADOS_VISITAS = { PENDIENTE: 'PENDING', ENTREGADO: 'COMPLETED', VENCIDO: 'EXPIRED', ANULADO: 'CANCELLED' };
+        const limpio = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const visitasNorm = visitas.map(v => ({
+            rewardName: limpio(v.premio), rewardImageUrl: null,
+            pointsSpent: 0, redemptionCode: '-', redemptionDate: v.creado,
+            status: ESTADOS_VISITAS[v.estado] || 'PENDING',
+            tipoBadge: '🎬 ' + limpio(v.cine), visitasUsadas: v.visitasUsadas
+        }));
+
+                const todos = [...comunes, ...premiumNorm, ...sorteosNorm, ...visitasNorm]
                     .sort((a, b) => new Date(b.redemptionDate) - new Date(a.redemptionDate));
 
                 window._clubCanjeadosCache = todos;
@@ -659,6 +672,7 @@ window._cargarCanjeadosClubBeneficios = async function() {
             const badge = c.tipoBadge ? `<span style="font-size:0.72rem;background:#1a3a5c;color:gold;padding:2px 8px;border-radius:12px;margin-left:6px;">${c.tipoBadge}</span>` : '';
             const codigoRow = c.redemptionCode && c.redemptionCode !== '-' ? `<span><i class="fas fa-hashtag"></i> ${c.redemptionCode}</span>` : '';
             const puntosRow = c.pointsSpent > 0 ? `<span><i class="fas fa-coins"></i> ${c.pointsSpent} pts</span>` : '';
+            const visitasRow = c.visitasUsadas > 0 ? `<span><i class="fas fa-ticket-alt"></i> ${c.visitasUsadas} ${c.visitasUsadas === 1 ? 'visita' : 'visitas'}</span>` : '';
 
             return `
                 <div class="canjeado-item ${estado}">
@@ -668,6 +682,7 @@ window._cargarCanjeadosClubBeneficios = async function() {
                         <div class="canjeado-metadata">
                             <span><i class="fas fa-calendar-alt"></i> ${fecha}</span>
                             ${puntosRow}
+                            ${visitasRow}
                             ${codigoRow}
                         </div>
                     </div>

@@ -4438,8 +4438,61 @@ document.addEventListener('click', function(e) {
             if (res.ok) datos = await res.json();
         } catch (e) { /* sin visitas todavía */ }
         S.visitas = datos;
+        await cargarPremiosVisitas();
         pintarVisitas();
     }
+
+    // Progreso hacia los premios de cada cine (si el cine no tiene premios activos, viene vacío y no se muestra nada).
+    async function cargarPremiosVisitas() {
+        S.premiosVisitas = [];
+        try {
+            const res = await fetch(`${CONFIG.API_URL}/premios-visitas/mis-cines`, cabecera());
+            if (res.ok) {
+                const d = await res.json();
+                S.premiosVisitas = Array.isArray(d) ? d : (d && d.cines) || [];
+            }
+        } catch (e) { /* sin premios: la tarjeta queda como estaba */ }
+    }
+
+    function premiosHtml(c) {
+        const p = (S.premiosVisitas || []).find((x) =>
+            (c.cinemaId != null && x.cinemaId === c.cinemaId) || (c.id != null && x.cinemaId === c.id) || x.cine === c.nombre);
+        if (!p || !p.premios || !p.premios.length) return '';
+        return `<div class="sala-premios">${p.premios.map((r) => {
+            const pct = Math.max(0, Math.min(100, Math.round((r.visitasDisponibles / r.visitasRequeridas) * 100)));
+            const falta = Math.max(0, r.visitasRequeridas - r.visitasDisponibles);
+            let accion;
+            if (r.pendiente) accion = '<span class="sala-premio-estado"><i class="fas fa-clock"></i> Canje pendiente de entrega</span>';
+            else if (r.puedeCanjear) accion = `<button type="button" class="sala-premio-btn" onclick="window._salaCanjear(${r.premioId}, this)">Canjear</button>`;
+            else accion = `<span class="sala-premio-estado">Te ${falta === 1 ? 'falta 1 visita' : 'faltan ' + falta + ' visitas'}</span>`;
+            return `<div class="sala-premio">
+                <div class="sala-premio-tit"><strong>${esc(r.nombre)}</strong><em>${Math.min(r.visitasDisponibles, r.visitasRequeridas)} de ${r.visitasRequeridas} visitas</em></div>
+                ${r.descripcion ? `<small>${esc(r.descripcion)}</small>` : ''}
+                <div class="sala-premio-barra"><i style="width:${pct}%"></i></div>
+                <div class="sala-premio-pie">${accion}</div>
+                <div class="sala-premio-msg" role="status"></div>
+            </div>`;
+        }).join('')}</div>`;
+    }
+
+    window._salaCanjear = async function (premioId, btn) {
+        const caja = btn.closest('.sala-premio');
+        const msg = caja && caja.querySelector('.sala-premio-msg');
+        const nombre = caja && caja.querySelector('.sala-premio-tit strong') ? caja.querySelector('.sala-premio-tit strong').textContent : 'este premio';
+        if (!window.confirm(`¿Canjear «${nombre}»? Se descuentan esas visitas de tu saldo.`)) return;
+        btn.disabled = true;
+        if (msg) msg.textContent = '';
+        try {
+            const res = await fetch(`${CONFIG.API_URL}/premios-visitas/premios/${premioId}/canjear`, { method: 'POST', ...cabecera() });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(d.message || 'No se pudo canjear. Probá de nuevo.');
+            await cargarPremiosVisitas();
+            pintarVisitas();
+        } catch (e) {
+            btn.disabled = false;
+            if (msg) msg.textContent = e.message;
+        }
+    };
 
     function estilosVisitas() {
         if ($('salaVisitasCss')) return;
@@ -4456,7 +4509,19 @@ document.addEventListener('click', function(e) {
             .sala-visita ul{list-style:none;margin:10px 0 0;padding:10px 0 0;border-top:1px solid rgba(128,128,128,.22)}
             .sala-visita li{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;padding:3px 0}
             .sala-visita li span{min-width:0;overflow-wrap:anywhere}
-            .sala-visita li em{font-style:normal;opacity:.65;white-space:nowrap}`;
+            .sala-visita li em{font-style:normal;opacity:.65;white-space:nowrap}
+            .sala-premios{margin-top:12px;padding-top:12px;border-top:1px solid rgba(128,128,128,.22);display:flex;flex-direction:column;gap:12px}
+            .sala-premio-tit{display:flex;justify-content:space-between;gap:10px;font-size:.9rem}
+            .sala-premio-tit em{font-style:normal;opacity:.7;white-space:nowrap;font-size:.82rem}
+            .sala-premio small{display:block;opacity:.7;font-size:.8rem;margin-top:2px}
+            .sala-premio-barra{height:8px;border-radius:99px;background:rgba(128,128,128,.25);overflow:hidden;margin:8px 0}
+            .sala-premio-barra i{display:block;height:100%;background:#e23232;border-radius:99px}
+            .sala-premio-pie{display:flex;justify-content:flex-end;font-size:.82rem}
+            .sala-premio-estado{opacity:.75}
+            .sala-premio-btn{background:#e23232;color:#fff;border:0;border-radius:99px;padding:7px 18px;font-weight:600;cursor:pointer}
+            .sala-premio-btn:disabled{opacity:.6;cursor:default}
+            .sala-premio-msg{color:#e23232;font-size:.8rem;margin-top:4px}
+            .sala-premio-msg:empty{display:none}`;
         document.head.appendChild(st);
     }
 
@@ -4476,6 +4541,7 @@ document.addEventListener('click', function(e) {
                 <div><strong>${esc(c.nombre)}</strong><span>${c.visitas} ${c.visitas === 1 ? 'visita' : 'visitas'} · última el ${esc(fechaCorta(c.ultimaVisita))}</span></div>
             </div>
             ${c.ultimas && c.ultimas.length ? `<ul>${c.ultimas.map((u) => `<li><span>${esc(u.pelicula)}</span><em>${esc(fechaCorta(u.fecha))}${u.hora ? ' - ' + esc(u.hora) + 'hs' : ''}</em></li>`).join('')}</ul>` : ''}
+            ${premiosHtml(c)}
         </div>`).join('')}</div>`;
     }
 

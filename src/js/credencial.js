@@ -106,6 +106,15 @@
         cargarCredencial();
     };
 
+    // Premios por visitas: el módulo se carga la primera vez que se pide.
+    window.abrirPremiosVisitas = function () {
+        if (window.PremiosVisitas) { window.PremiosVisitas.abrir(); return; }
+        const s = document.createElement('script');
+        s.src = 'js/premios-visitas.js?v=1';
+        s.onload = function () { if (window.PremiosVisitas) window.PremiosVisitas.abrir(); };
+        document.head.appendChild(s);
+    };
+
     // ---------- pedido al back ----------
 
     async function cargarCredencial() {
@@ -218,6 +227,10 @@
             <div class="cred-acciones" id="credencialAcciones">
                 <span class="cred-aviso">Los datos son válidos a la fecha y hora de generación. La credencial se vence sola a los ${escapar(c.vigenciaMinutos)} minutos.</span>
             </div>
+
+            <button type="button" class="cred-boton-sec" onclick="window.abrirPremiosVisitas()">
+                <i class="fas fa-gift"></i> Mis premios del cine
+            </button>
         `;
 
         dibujarQr(c.urlVerificacion);

@@ -84,6 +84,7 @@ function getNotifIcono(type, referenceType) {
             case 'DESCUENTO':     return '🏷️';
             case 'EXPERIENCIA':   return '🎬';
             case 'SORTEO':        return '🎲';
+            case 'CANJE_GENERADO': return '🎁';
             default:              return '🎁';
         }
     }
@@ -262,6 +263,11 @@ window.clickNovedad = async function(notificationId, movieId, commentId, replyId
             if (actorId && typeof window.abrirPerfilUsuario === 'function') {
                 window.abrirPerfilUsuario(actorId);
             }
+            return;
+        }
+
+        if (type === 'CANJE_GENERADO') {
+            window.location.hash = '#club-beneficios';
             return;
         }
 
