@@ -4475,22 +4475,82 @@ document.addEventListener('click', function(e) {
         }).join('')}</div>`;
     }
 
-    window._salaCanjear = async function (premioId, btn) {
-        const caja = btn.closest('.sala-premio');
-        const msg = caja && caja.querySelector('.sala-premio-msg');
-        const nombre = caja && caja.querySelector('.sala-premio-tit strong') ? caja.querySelector('.sala-premio-tit strong').textContent : 'este premio';
-        if (!window.confirm(`¿Canjear «${nombre}»? Se descuentan esas visitas de tu saldo.`)) return;
-        btn.disabled = true;
-        if (msg) msg.textContent = '';
+    function buscarPremioVisitas(premioId) {
+        for (const c of (S.premiosVisitas || [])) {
+            const p = (c.premios || []).find((x) => x.premioId === premioId);
+            if (p) return { p, cine: c.cine };
+        }
+        return null;
+    }
+
+    window._salaCanjear = function (premioId) {
+        const d = buscarPremioVisitas(premioId);
+        if (!d) return;
+        window._salaCanjeoCerrar();
+        const usadas = d.p.visitasRequeridas;
+        const quedan = Math.max(0, d.p.visitasDisponibles - usadas);
+        const fondo = document.createElement('div');
+        fondo.className = 'sala-canje-fondo';
+        fondo.id = 'salaCanjeFondo';
+        fondo.onclick = (e) => { if (e.target === fondo) window._salaCanjeoCerrar(); };
+        fondo.innerHTML = `<div class="sala-canje" role="dialog" aria-modal="true" aria-label="Canjear premio">
+            <div class="sala-canje-cab">
+                <i class="fas fa-gift sala-canje-decor" aria-hidden="true"></i>
+                <div class="sala-canje-fila">
+                    <div class="sala-canje-icono" id="salaCanjeIcono"><i class="fas fa-gift" aria-hidden="true"></i></div>
+                    <p class="sala-canje-tit" id="salaCanjeTit">Canjear premio</p>
+                </div>
+            </div>
+            <div class="sala-canje-cuerpo" id="salaCanjeCuerpo">
+                <p class="sala-canje-texto">¿Canjear <strong>«${esc(d.p.nombre)}»</strong> en <strong>${esc(d.cine)}</strong>?</p>
+                <div class="sala-canje-datos">
+                    <div><span>Se descuentan</span><b>${usadas} ${usadas === 1 ? 'visita' : 'visitas'}</b></div>
+                    <div><span>Te quedan</span><b>${quedan} ${quedan === 1 ? 'visita' : 'visitas'}</b></div>
+                </div>
+                <p class="sala-canje-aviso">El canje queda pendiente de entrega.</p>
+                <div class="sala-canje-error" id="salaCanjeError" role="alert"></div>
+                <div class="sala-canje-botones">
+                    <button type="button" class="sala-canje-cancelar" onclick="window._salaCanjeoCerrar()">Cancelar</button>
+                    <button type="button" class="sala-canje-ok" id="salaCanjeOk" onclick="window._salaCanjeoConfirmar(${premioId})">Canjear</button>
+                </div>
+            </div>
+        </div>`;
+        document.body.appendChild(fondo);
+        window._salaCanjeoTecla = (e) => { if (e.key === 'Escape') window._salaCanjeoCerrar(); };
+        document.addEventListener('keydown', window._salaCanjeoTecla);
+    };
+
+    window._salaCanjeoCerrar = function () {
+        const f = $('salaCanjeFondo'); if (f) f.remove();
+        if (window._salaCanjeoTecla) { document.removeEventListener('keydown', window._salaCanjeoTecla); window._salaCanjeoTecla = null; }
+    };
+
+    window._salaCanjeoConfirmar = async function (premioId) {
+        const ok = $('salaCanjeOk'), err = $('salaCanjeError');
+        if (!ok) return;
+        const d = buscarPremioVisitas(premioId);
+        const nombre = d ? d.p.nombre : 'tu premio';
+        ok.disabled = true; ok.textContent = 'Canjeando…';
+        if (err) err.textContent = '';
         try {
             const res = await fetch(`${CONFIG.API_URL}/premios-visitas/premios/${premioId}/canjear`, { method: 'POST', ...cabecera() });
-            const d = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(d.message || 'No se pudo canjear. Probá de nuevo.');
+            const r = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(r.message || 'No se pudo canjear. Probá de nuevo.');
             await cargarPremiosVisitas();
             pintarVisitas();
+            const tit = $('salaCanjeTit'), ico = $('salaCanjeIcono'), cuerpo = $('salaCanjeCuerpo');
+            if (!cuerpo) return;
+            if (tit) tit.textContent = '¡Canje realizado!';
+            if (ico) ico.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i>';
+            cuerpo.innerHTML = `<p class="sala-canje-texto">Canjeaste <strong>«${esc(nombre)}»</strong>. Quedó pendiente de entrega.</p>
+                <p class="sala-canje-aviso">Podés ver su estado en el Club de Beneficios, en tu historial de canjes.</p>
+                <div class="sala-canje-botones">
+                    <button type="button" class="sala-canje-cancelar" onclick="window._salaCanjeoCerrar()">Cerrar</button>
+                    <button type="button" class="sala-canje-ok" onclick="window._salaCanjeoCerrar(); window.location.hash = '#club-beneficios';">Ver historial</button>
+                </div>`;
         } catch (e) {
-            btn.disabled = false;
-            if (msg) msg.textContent = e.message;
+            ok.disabled = false; ok.textContent = 'Canjear';
+            if (err) err.textContent = e.message;
         }
     };
 
@@ -4521,7 +4581,27 @@ document.addEventListener('click', function(e) {
             .sala-premio-btn{background:#e23232;color:#fff;border:0;border-radius:99px;padding:7px 18px;font-weight:600;cursor:pointer}
             .sala-premio-btn:disabled{opacity:.6;cursor:default}
             .sala-premio-msg{color:#e23232;font-size:.8rem;margin-top:4px}
-            .sala-premio-msg:empty{display:none}`;
+            .sala-premio-msg:empty{display:none}
+            .sala-canje-fondo{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:center;justify-content:center;padding:1rem}
+            .sala-canje{background:#fff;color:#333;border-radius:16px;width:100%;max-width:400px;overflow:hidden;text-align:center}
+            .sala-canje-cab{background:radial-gradient(circle at 15% 20%,#001D7D 0%,#000d3d 70%);padding:2rem 1.5rem 1.6rem;position:relative;overflow:hidden}
+            .sala-canje-fila{display:flex;align-items:center;justify-content:center;gap:.9rem;position:relative;z-index:1}
+            .sala-canje-icono{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:#e5a723;font-size:1.5rem;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+            .sala-canje-tit{color:#fff;font-size:1.3rem;font-weight:800;margin:0}
+            .sala-canje-decor{position:absolute;right:-20px;top:-20px;font-size:6rem;color:transparent;-webkit-text-stroke:2px rgba(229,9,20,.4);transform:rotate(12deg)}
+            .sala-canje-cuerpo{padding:1.6rem 1.5rem}
+            .sala-canje-texto{font-size:1rem;line-height:1.55;margin:0 0 1rem}
+            .sala-canje-datos{display:flex;gap:.6rem;margin-bottom:1rem}
+            .sala-canje-datos div{flex:1;background:#f5f7fb;border-radius:10px;padding:.6rem}
+            .sala-canje-datos span{display:block;font-size:.75rem;color:#778}
+            .sala-canje-datos b{font-size:1.05rem;color:#1a3a6b}
+            .sala-canje-aviso{font-size:.82rem;color:#778;margin:0 0 1.2rem}
+            .sala-canje-error{color:#e50914;font-size:.85rem;margin-bottom:.8rem}
+            .sala-canje-error:empty{display:none}
+            .sala-canje-botones{display:flex;gap:.8rem}
+            .sala-canje-cancelar{flex:1;padding:.75rem;border-radius:10px;border:1.5px solid #ddd;background:#fff;color:#666;font-weight:600;cursor:pointer}
+            .sala-canje-ok{flex:1;padding:.75rem;border-radius:10px;border:0;background:#e50914;color:#fff;font-weight:700;cursor:pointer}
+            .sala-canje-ok:disabled{opacity:.6;cursor:default}`;
         document.head.appendChild(st);
     }
 
