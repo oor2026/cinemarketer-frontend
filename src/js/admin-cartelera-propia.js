@@ -6,7 +6,7 @@ const adminCarteleraPropia = (() => {
     const H = () => ({ 'Authorization': `Bearer ${localStorage.getItem('token')}` });
     const HJ = () => ({ ...H(), 'Content-Type': 'application/json' });
 
-    const st = { cines: [], peliculas: [], cine: null, desde: null };
+    const st = { cines: [], peliculas: [], cine: null, desde: null, tab: 'cartelera', per: '30d', metricas: null };
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const iso = d => d.toISOString().slice(0, 10);
@@ -54,8 +54,14 @@ const adminCarteleraPropia = (() => {
           </div>
           ${c ? `<p style="margin:.7rem 0 0;color:#566;">${esc(c.address)} · Precios: 2D ${c.precios['2D'] ?? '—'} · 3D ${c.precios['3D'] ?? '—'}</p>` : ''}
         </div>`;
-        html += seccionPeliculas();
-        if (c) html += await seccionFunciones(c);
+        html += `<div style="display:flex;gap:.3rem;border-bottom:1px solid #e3e8f0;margin-bottom:1rem;">
+            ${tabBtn('cartelera', 'fa-film', 'Cartelera')}${tabBtn('metricas', 'fa-chart-column', 'Métricas')}</div>`;
+        if (st.tab === 'metricas') {
+            html += await seccionMetricas(c);
+        } else {
+            html += seccionPeliculas();
+            if (c) html += await seccionFunciones(c);
+        }
         el.innerHTML = html;
     }
 
@@ -259,7 +265,7 @@ const adminCarteleraPropia = (() => {
     }
 
     function semana(n) { st.desde = sumar(st.desde, n); render(); }
-    function elegirCine(id) { st.cine = Number(id); render(); }
+    function elegirCine(id) { st.cine = Number(id); st.metricas = null; render(); }
 
     function formLote() {
         const peliculas = st.peliculas.filter(p => p.active);
@@ -386,6 +392,40 @@ const adminCarteleraPropia = (() => {
         } catch (e) { toast(e.message, 'error'); }
     }
 
+    // ---------- Métricas del programa de visitas ----------
+    function tabBtn(id, icono, texto) {
+        const on = st.tab === id;
+        return `<button onclick="adminCarteleraPropia.elegirTab('${id}')" style="background:none;border:0;border-bottom:2px solid ${on ? '#1a3a6b' : 'transparent'};color:${on ? '#1a3a6b' : '#667'};font-weight:${on ? 600 : 400};padding:.55rem .9rem;cursor:pointer;font-size:.95rem;"><i class="fas ${icono}"></i> ${texto}</button>`;
+    }
+
+    function cargarRenderer() {
+        if (window.MetricasVisitas) return Promise.resolve();
+        return new Promise((ok, fallo) => {
+            const s = document.createElement('script');
+            s.src = new URL('../js/metricas-visitas.js?v=1', window.location.href).href;
+            s.onload = ok;
+            s.onerror = () => fallo(new Error('No se pudo cargar el módulo de métricas'));
+            document.head.appendChild(s);
+        });
+    }
+
+    async function seccionMetricas(c) {
+        if (!c) return `<div style="${card}">Elegí un cine para ver sus métricas.</div>`;
+        try {
+            await cargarRenderer();
+            if (!st.metricas || st.metricas.cineId !== c.id) {
+                st.metricas = { cineId: c.id, d: await api(`/cines/${c.id}/metricas`, { headers: H() }) };
+            }
+        } catch (e) { return `<div style="${card}color:#b33;">${esc(e.message)}</div>`; }
+        return `<div style="display:flex;justify-content:flex-end;margin-bottom:.6rem;">
+                <button style="${btn2}" onclick="adminCarteleraPropia.actualizarMetricas()"><i class="fas fa-rotate"></i> Actualizar</button></div>`
+            + MetricasVisitas.html(st.metricas.d, st.per, { tema: 'claro', onPeriodo: 'adminCarteleraPropia.elegirPeriodo' });
+    }
+
+    function elegirTab(t) { st.tab = t; st.metricas = null; render(); }
+    function elegirPeriodo(p) { st.per = p; render(); }
+    function actualizarMetricas() { st.metricas = null; render(); }
+
     // ---------- Modal ----------
     function modal(inner) {
         cerrar();
@@ -400,5 +440,6 @@ const adminCarteleraPropia = (() => {
     return { init, elegirCine, formCine, guardarCine, formPelicula, guardarPelicula, quitarPelicula,
         buscarAgenda, usarDeAgenda, buscarTmdb, usarDeTmdb,
         personal, crearPersonal, cambiarTipo, alternarActivo, reiniciarClave,
-        formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar };
+        formLote, guardarLote, semana, copiarSemana, borrarFuncion, cerrar,
+        elegirTab, elegirPeriodo, actualizarMetricas };
 })();

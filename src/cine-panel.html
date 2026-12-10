@@ -27,7 +27,7 @@
     header h1 { font-size: 1.05rem; margin: 0; }
     header small { color: #9aa0c3; display: block; font-weight: 400; }
     header button { margin-left: auto; background: #3a3d63; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
-    main { padding: 18px 16px; max-width: 720px; margin: 0 auto; }
+    main { padding: 18px 16px; max-width: 960px; margin: 0 auto; }
     .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
     .cifra { background: #15172b; border-radius: 14px; padding: 18px; }
     .cifra b { display: block; font-size: 2rem; }
@@ -52,13 +52,8 @@
 </header>
 <main>
   <div id="error"></div>
-  <div class="cifras" id="cifras" style="display:none;">
-    <div class="cifra"><b id="hoy">–</b><span>visitas hoy</span></div>
-    <div class="cifra"><b id="semana">–</b><span>últimos 7 días</span></div>
-    <div class="cifra"><b id="total">–</b><span>visitas en total</span></div>
-  </div>
   <a class="boton" href="puerta.html">Abrir el escáner</a>
-  <p class="nota">Estamos preparando más métricas para tu panel.</p>
+  <div id="metricas" style="margin-top:18px;"></div>
 
   <div class="caja-clave">
     <h2>Cambiar mi contraseña</h2>
@@ -73,6 +68,7 @@
 </main>
 
 <script src="js/config.js"></script>
+<script src="js/metricas-visitas.js?v=1"></script>
 <script>
   const token = localStorage.getItem('cineToken');
   function salir() {
@@ -99,20 +95,31 @@
             document.getElementById('fClave').reset();
         } catch (err) { msg.style.color = '#ff8a80'; msg.textContent = 'No se pudo conectar.'; }
     });
+  let metricas = null, periodo = '30d';
+  function pintarMetricas() {
+      document.getElementById('metricas').innerHTML =
+          MetricasVisitas.html(metricas, periodo, { tema: 'oscuro', onPeriodo: 'elegirPeriodo' });
+  }
+  function elegirPeriodo(p) { periodo = p; pintarMetricas(); }
+
   (async function () {
       if (!token) return salir();
+      const h = { 'Authorization': 'Bearer ' + token };
       try {
-          const r = await fetch(`${CONFIG.API_URL}/cine/resumen`, { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' });
+          const r = await fetch(`${CONFIG.API_URL}/cine/resumen`, { headers: h, cache: 'no-store' });
           if (r.status === 401) return salir();
           const d = await r.json();
           if (!r.ok) { document.getElementById('error').textContent = d.message || 'No se pudo cargar el panel.'; return; }
           document.getElementById('cine').firstChild.textContent = d.cine;
           document.getElementById('quien').textContent = d.nombre;
           if (d.logoUrl) { document.getElementById('logo').src = d.logoUrl; document.getElementById('logo').style.display = 'block'; }
-          document.getElementById('hoy').textContent = d.visitasHoy;
-          document.getElementById('semana').textContent = d.visitasUltimos7Dias;
-          document.getElementById('total').textContent = d.visitasTotales;
-          document.getElementById('cifras').style.display = 'grid';
+
+          const rm = await fetch(`${CONFIG.API_URL}/cine/metricas`, { headers: h, cache: 'no-store' });
+          if (rm.status === 401) return salir();
+          const dm = await rm.json().catch(() => ({}));
+          if (!rm.ok) { document.getElementById('error').textContent = dm.message || 'No se pudieron cargar las métricas.'; return; }
+          metricas = dm;
+          pintarMetricas();
         } catch (e) { document.getElementById('error').textContent = 'No se pudo conectar.'; }
     })();
 </script>
