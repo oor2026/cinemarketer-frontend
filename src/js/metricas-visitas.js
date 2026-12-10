@@ -6,8 +6,8 @@ window.MetricasVisitas = (() => {
     const PERIODOS = { hoy: 'Hoy', '7d': '7 días', '30d': '30 días', total: 'Total' };
     const DIAS_CORTO = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     const TEMAS = {
-        claro: '--mv-card:#fff;--mv-borde:#e3e8f0;--mv-suave:#667;--mv-kpi:#f5f7fb;--mv-acento:#1a3a6b;--mv-acento-fondo:#eef2f9;--mv-vacio:#e9edf4;--mv-texto:#1a1f36;',
-        oscuro: '--mv-card:#15172b;--mv-borde:#2a2d4d;--mv-suave:#9aa0c3;--mv-kpi:#1d2040;--mv-acento:#4cd47a;--mv-acento-fondo:#1f3a2c;--mv-vacio:#2a2d4d;--mv-texto:#fff;'
+        claro: '--mv-card:#fff;--mv-borde:#e3e8f0;--mv-suave:#667;--mv-kpi:#f5f7fb;--mv-acento:#1a3a6b;--mv-acento-fondo:#eef2f9;--mv-vacio:#e9edf4;--mv-texto:#1a1f36;--mv-celda-texto:#fff;',
+        oscuro: '--mv-card:#15172b;--mv-borde:#2a2d4d;--mv-suave:#9aa0c3;--mv-kpi:#1d2040;--mv-acento:#4cd47a;--mv-acento-fondo:#1f3a2c;--mv-vacio:#2a2d4d;--mv-texto:#fff;--mv-celda-texto:#0d0e1a;'
     };
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,14 +60,15 @@ window.MetricasVisitas = (() => {
 
         // ---- A. Actividad ----
         const maxSem = Math.max(1, ...m.semanas);
-        const semanas = m.semanas.some(x => x)
-            ? `<div style="display:flex;align-items:flex-end;gap:6px;height:84px;">${m.semanas.map((x, i) =>
-                `<div title="${x} visitas" style="flex:1;height:${Math.round(x / maxSem * 100)}%;min-height:2px;background:${i === 7 ? 'var(--mv-acento)' : 'var(--mv-vacio)'};border-radius:3px 3px 0 0;"></div>`).join('')}</div>
-               <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--mv-suave);margin-top:4px;"><span>hace 8 semanas</span><span>esta semana</span></div>`
-            : vacio;
+        const semanas = `<div style="display:flex;align-items:flex-end;gap:6px;height:84px;border-bottom:1px solid var(--mv-borde);">${m.semanas.map((x, i) =>
+                `<div title="${x} visitas" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;">
+                    <span style="font-size:.7rem;color:var(--mv-suave);line-height:1.2;">${x}</span>
+                    <div style="width:100%;height:${Math.max(2, Math.round(x / maxSem * 60))}px;background:${i === 7 ? 'var(--mv-acento)' : 'var(--mv-vacio)'};border-radius:3px 3px 0 0;"></div></div>`).join('')}</div>
+               <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--mv-suave);margin-top:4px;"><span>hace 8 semanas</span><span>esta semana</span></div>
+               <div style="font-size:.75rem;color:var(--mv-suave);margin-top:6px;">Cada barra es una semana (lunes a domingo) y el número es la cantidad de visitas registradas.</div>`;
 
         const maxHeat = Math.max(1, ...p.heat[0], ...p.heat[1]);
-        const celda = x => `<div style="background:${x ? `color-mix(in srgb,var(--mv-acento) ${Math.round(15 + 70 * x / maxHeat)}%,var(--mv-kpi))` : 'var(--mv-kpi)'};border-radius:4px;height:28px;display:flex;align-items:center;justify-content:center;font-size:.7rem;">${x || ''}</div>`;
+        const celda = x => `<div title="${x} visitas" style="background:${x ? `color-mix(in srgb,var(--mv-acento) ${Math.round(60 + 40 * x / maxHeat)}%,var(--mv-kpi))` : 'var(--mv-kpi)'};color:var(--mv-celda-texto);font-weight:600;border-radius:4px;height:28px;display:flex;align-items:center;justify-content:center;font-size:.75rem;">${x || ''}</div>`;
         const heat = p.visitas
             ? `<div style="display:grid;grid-template-columns:48px repeat(7,1fr);gap:4px;align-items:center;font-size:.7rem;color:var(--mv-suave);">
                 <span></span>${DIAS_CORTO.map(d => `<span style="text-align:center;">${d}</span>`).join('')}
@@ -80,7 +81,7 @@ window.MetricasVisitas = (() => {
             : vacio;
 
         const seccionA = seccion('A', 'Actividad del programa') + grilla(
-            tarjeta('Visitas por semana', semanas) +
+            tarjeta('Visitas por semana (últimas 8)', semanas) +
             tarjeta('Cuándo viene el público (por día y franja)', heat) +
             tarjeta('Visitas por escaneador', escaneadores) +
             tarjeta('Días con actividad (últimos 30 días)', m.diasActivos30
@@ -96,10 +97,12 @@ window.MetricasVisitas = (() => {
             ? `${dato(m.retencion.porcentaje + '%')}<span style="font-size:.8rem;color:var(--mv-suave);">volvió dentro de 30 días · base de ${m.retencion.base} personas${m.retencion.base < 30 ? ' (muestra chica)' : ''}</span>`
             : `<p style="margin:0;font-size:.85rem;color:var(--mv-suave);">Todavía no hay personas con más de 30 días desde su primera visita.</p>`;
 
-        const etiquetas = ['1 visita', '2 visitas', '3 a 4', '5 o más'];
-        const maxH = Math.max(1, ...p.historial);
+        const etiquetas = ['1 visita', '2 visitas', '3 a 4 visitas', '5 o más visitas'];
         const hist = p.personas
-            ? p.historial.map((x, i) => `<div style="display:grid;grid-template-columns:70px 1fr 28px;gap:8px;align-items:center;font-size:.75rem;margin-bottom:6px;"><span style="color:var(--mv-suave);">${etiquetas[i]}</span>${barra(x / maxH * 100)}<span style="text-align:right;">${x}</span></div>`).join('')
+            ? p.historial.map((x, i) => {
+                const pct = Math.round(x / p.personas * 100);
+                return `<div title="${x} personas" style="display:grid;grid-template-columns:100px 1fr 40px;gap:8px;align-items:center;font-size:.75rem;margin-bottom:6px;"><span style="color:var(--mv-suave);">${etiquetas[i]}</span>${barra(pct)}<span style="text-align:right;">${pct}%</span></div>`;
+            }).join('')
             : vacio;
 
         const cerca = pr.disponible && pr.cercaDelPremio != null
@@ -109,7 +112,7 @@ window.MetricasVisitas = (() => {
         const seccionB = seccion('B', 'Público') + grilla(
             tarjeta('Nuevos y recurrentes', nr) +
             tarjeta('Retención a 30 días', ret) +
-            tarjeta('Personas por cantidad de visitas', hist) +
+            tarjeta('Personas por cantidad de visitas (% del total de personas)', hist) +
             tarjeta('Cerca del premio', cerca) +
             tarjeta('Personas dormidas (más de 30 días sin venir)', m.dormidos ? dato(m.dormidos) : vacio));
 
@@ -125,13 +128,14 @@ window.MetricasVisitas = (() => {
             : vacio;
 
         const mejor = p.mejorMomento
-            ? `<p style="margin:0;">${mayus(p.mejorMomento.dia)} a la ${p.mejorMomento.franja}, con ${p.mejorMomento.visitas} visitas en el período.</p>`
+            ? `<p style="margin:0;"><b>${mayus(p.mejorMomento.dia)} a la ${p.mejorMomento.franja}</b></p>
+               <p style="margin:.3rem 0 0;font-size:.85rem;color:var(--mv-suave);">${p.mejorMomento.visitas} de ${p.visitas} visitas del período (${Math.round(p.mejorMomento.visitas / p.visitas * 100)}%). Tarde: funciones antes de las 19; noche: desde las 19.${p.visitas < 10 ? ' Son pocas visitas todavía: no alcanza para hablar de un patrón.' : ''}</p>`
             : vacio;
 
         const seccionC = seccion('C', 'Programación y contenido') + grilla(
             tarjeta('Películas que más convocan', pelis) +
             tarjeta('Géneros (% de las visitas)', generos) +
-            tarjeta('Mejor momento para programar', mejor));
+            tarjeta('Día y franja con más visitas', mejor));
 
         // ---- D. Premios y canjes ----
         const porPremio = (pr.porPremio || []).length

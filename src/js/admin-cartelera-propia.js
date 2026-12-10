@@ -402,7 +402,7 @@ const adminCarteleraPropia = (() => {
         if (window.MetricasVisitas) return Promise.resolve();
         return new Promise((ok, fallo) => {
             const s = document.createElement('script');
-            s.src = new URL('../js/metricas-visitas.js?v=1', window.location.href).href;
+            s.src = new URL('../js/metricas-visitas.js?v=2', window.location.href).href;
             s.onload = ok;
             s.onerror = () => fallo(new Error('No se pudo cargar el módulo de métricas'));
             document.head.appendChild(s);
