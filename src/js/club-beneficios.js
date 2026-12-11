@@ -669,7 +669,7 @@ window._cargarCanjeadosClubBeneficios = async function() {
             const icono = c.rewardImageUrl
                 ? `<img src="${c.rewardImageUrl}" alt="${c.rewardName}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">`
                 : `<i class="fas fa-gift"></i>`;
-            const badge = c.tipoBadge ? `<span style="font-size:0.72rem;background:#1a3a5c;color:gold;padding:2px 8px;border-radius:12px;margin-left:6px;">${c.tipoBadge}</span>` : '';
+            const badge = c.tipoBadge ? `<span style="display:inline-block;max-width:100%;margin-top:2px;font-size:0.72rem;background:#1a3a5c;color:gold;padding:2px 8px;border-radius:12px;margin-left:6px;">${c.tipoBadge}</span>` : '';
             const codigoRow = c.redemptionCode && c.redemptionCode !== '-' ? `<span><i class="fas fa-hashtag"></i> ${c.redemptionCode}</span>` : '';
             const puntosRow = c.pointsSpent > 0 ? `<span><i class="fas fa-coins"></i> ${c.pointsSpent} pts</span>` : '';
             const visitasRow = c.visitasUsadas > 0 ? `<span><i class="fas fa-ticket-alt"></i> ${c.visitasUsadas} ${c.visitasUsadas === 1 ? 'visita' : 'visitas'}</span>` : '';

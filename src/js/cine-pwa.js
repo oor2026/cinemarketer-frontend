@@ -30,7 +30,7 @@
                 ? 'Para instalarla: abrí el menú <b>⋮</b> del navegador y elegí <b>Instalar aplicación</b> o <b>Agregar a la pantalla de inicio</b>.'
                 : 'Instalá la app en tu celular para entrar directo, sin guardar ningún enlace.';
         barra.innerHTML = `<span style="flex:1;line-height:1.35;">${texto}</span>` +
-            (modo !== 'android' ? '' : '<button id="cineInstalarBtn"style="background:#4cd47a;color:#0d0e1a;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;">Instalar</button>') +
+            (modo !== 'android' ? '' : '<button id="cineInstalarBtn" style="background:#4cd47a;color:#0d0e1a;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;">Instalar</button>') +
             '<button id="cineInstalarNo" style="background:transparent;color:#9aa0c3;border:0;padding:6px;cursor:pointer;font-size:.85rem;">Ahora no</button>';
         document.body.appendChild(barra);
         document.getElementById('cineInstalarNo').onclick = posponer;

@@ -109,6 +109,7 @@
     const PISTA = 'Acercá el QR a la cámara';
     let ocupado = false;
     let ultimo = { texto: null, hora: 0 };
+    let accionElegida = { c: null, a: null }; // qué eligió el boletero: canje a entregar, o 'VISITA'
     let activo = false, track = null, detector = null, linternaOn = false, pistaTimer = null, cierre = null, cuadros = 0, wakeLock = null;
 
     function fallo(msg, conReintento) {
@@ -243,6 +244,7 @@
         const t = tokenDe(texto);
         if (!t) return avisar('Ese código no es una credencial de Cinemarketer.', 2500);
         ocupado = true;
+        accionElegida = { c: null, a: null };
         if (navigator.vibrate) navigator.vibrate(40);
         avisar('Leído, verificando…', 8000);
         enviar(t, null);
@@ -255,12 +257,13 @@
             const r = await fetch(`${CONFIG.API_URL}/cine/escanear`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cineToken },
-                body: JSON.stringify({ t, f })
+                body: JSON.stringify({ t, f, c: accionElegida.c == null ? null : String(accionElegida.c), a: accionElegida.a })
             });
             if (r.status === 401) return cerrarSesion();
             const d = await r.json().catch(() => ({}));
             if (!r.ok) return mostrar({ estado: 'ERROR', mensaje: d.message || 'No se pudo registrar.' });
-            if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
+            if (d.estado === 'ELEGIR_ACCION') mostrarAcciones(d, t);
+            else if (d.estado === 'ELEGIR_FUNCION') mostrarOpciones(d, t);
             else mostrar(d);
         } catch (e) {
             mostrar({ estado: 'ERROR', mensaje: 'No se pudo conectar. Volvé a escanear.' });
@@ -290,6 +293,28 @@
         };
     }
 
+
+    // La persona tiene un premio pendiente: el boletero decide si lo entrega o registra la visita.
+    function mostrarAcciones(d, t) {
+        const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="" style="width:80px;height:80px;border-radius:50%;object-fit:cover;margin-bottom:10px;">` : '';
+        $('elegir').innerHTML = `${foto}<h2>${esc(d.nombre || '')}</h2><p>Tiene un premio para retirar. ¿Qué hacés?</p>
+            ${(d.canjes || []).map(c => `<button class="opcion" data-canje="${c.id}"><b>🎁 Entregar premio</b>${esc(c.premio)}</button>`).join('')}
+            <button class="opcion" data-visita="1"><b>🎬 Registrar visita</b>Suma una visita a su cuenta</button>
+            <div class="acciones"><button id="btnCancelar">Cancelar</button></div>`;
+        $('elegir').style.display = 'flex';
+        $('elegir').querySelectorAll('[data-canje]').forEach(b => b.onclick = () => {
+            accionElegida = { c: Number(b.dataset.canje), a: null };
+            $('elegir').style.display = 'none';
+            enviar(t, null);
+        });
+        $('elegir').querySelector('[data-visita]').onclick = () => {
+            accionElegida = { c: null, a: 'VISITA' };
+            $('elegir').style.display = 'none';
+            enviar(t, null);
+        };
+        $('btnCancelar').onclick = () => { $('elegir').style.display = 'none'; liberar(); };
+    }
+
     function liberar() {
         ocupado = false;
         ultimo.hora = Date.now();
@@ -304,8 +329,10 @@
     $('resultado').addEventListener('click', cerrarResultado);
 
     function mostrar(d) {
-        const clase = d.estado === 'REGISTRADA' ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
-        const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!' : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
+        const clase = (d.estado === 'REGISTRADA' || d.estado === 'ENTREGADO') ? 'ok' : (d.estado === 'YA_REGISTRADA' ? 'ya' : 'mal');
+        const titulo = d.estado === 'REGISTRADA' ? '¡Visita registrada!'
+                     : d.estado === 'ENTREGADO' ? '¡Canje entregado!'
+                     : (d.estado === 'YA_REGISTRADA' ? 'Ya registrada' : 'No se pudo registrar');
         const foto = d.fotoUrl ? `<img class="foto" src="${esc(d.fotoUrl)}" alt="">`
                                : (d.nombre ? `<div class="foto">${esc(d.nombre.trim().charAt(0).toUpperCase())}</div>` : '');
         $('resultado').className = clase;
@@ -318,7 +345,7 @@
         $('resultado').style.display = 'flex';
         if (navigator.vibrate) navigator.vibrate(clase === 'ok' ? 150 : [120, 80, 120]);
         clearTimeout(cierre);
-        cierre = setTimeout(cerrarResultado, 3000);
+        cierre = setTimeout(cerrarResultado, d.estado === 'ENTREGADO' ? 6000 : 3000);
     }
 
     // ---------------------------------------------------------------- Arranque
