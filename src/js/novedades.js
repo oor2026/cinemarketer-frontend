@@ -115,6 +115,9 @@ function getNotifIcono(type, referenceType) {
         case 'TRIVIA_SUPERADO':          return '📉';
         case 'TRIVIA_SERIES_SUPERADO':   return '📉';
         case 'VISITA_REGISTRADA':        return '🎟️';
+        case 'CANJE_GENERADO':           return '🎁';
+        case 'CANJE_ANULADO':            return '↩️';
+        case 'CANJE_ENTREGADO':          return '✅';
         default:                         return '💬';
     }
 }
@@ -266,7 +269,7 @@ window.clickNovedad = async function(notificationId, movieId, commentId, replyId
             return;
         }
 
-        if (type === 'CANJE_GENERADO') {
+        if (type === 'CANJE_GENERADO' || type === 'CANJE_ANULADO' || type === 'CANJE_ENTREGADO') {
             window.location.hash = '#club-beneficios';
             return;
         }

@@ -141,18 +141,63 @@ window.MetricasVisitas = (() => {
         const porPremio = (pr.porPremio || []).length
             ? pr.porPremio.map(x => `<div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:6px;"><span>${esc(x.nombre)}</span><span style="color:var(--mv-suave);">${x.canjes} canjes</span></div>`).join('')
             : `<p style="margin:0;font-size:.85rem;color:var(--mv-suave);">Todavía no hay canjes. Esta sección se completa cuando el cine tenga premios configurados.</p>`;
-        const tope = pr.tope
-            ? `<div style="font-size:.85rem;margin-bottom:6px;">${pr.entregados} de ${pr.tope} canjes del mes</div>${barra(pr.entregados / pr.tope * 100)}`
-            : `<p style="margin:0;font-size:.85rem;color:var(--mv-suave);">Sin tope configurado.</p>`;
 
         const seccionD = seccion('D', 'Premios y canjes') +
             `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.6rem;margin-bottom:.8rem;">
                 ${kpi('Generados', pr.generados || 0)}${kpi('Entregados', pr.entregados || 0)}${kpi('Pendientes', pr.pendientes || 0)}${kpi('Vencidos', pr.vencidos || 0)}</div>` +
-            grilla(tarjeta('Uso del tope mensual', tope) + tarjeta('Canjes por premio', porPremio));
+            grilla(tarjeta('Canjes por premio', porPremio));
+
+        // ---- E. Perfil del público ----
+        const pu = m.publico;
+        const sinDato = n => n > 0 ? `<div style="font-size:.7rem;color:var(--mv-suave);margin-top:6px;">${n}% sin dato</div>` : '';
+        const fila = (nombre, pct, ancho) => `<div style="display:grid;grid-template-columns:${ancho}px 1fr 38px;gap:8px;align-items:center;font-size:.75rem;margin-bottom:6px;"><span title="${esc(nombre)}" style="color:var(--mv-suave);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nombre)}</span>${barra(pct)}<span style="text-align:right;">${pct}%</span></div>`;
+        let seccionE = '';
+        if (pu) {
+            const titulo = seccion('E', 'Perfil del público');
+            if (!pu.habilitado) {
+                seccionE = titulo + `<div style="background:var(--mv-card);border:1px solid var(--mv-borde);border-radius:12px;padding:.9rem 1rem;font-size:.85rem;color:var(--mv-suave);line-height:1.5;">
+                    El perfil del público se habilita con ${pu.minimo} personas distintas, para que ningún dato permita reconocer a alguien. Hoy: <b style="color:var(--mv-texto);">${pu.personas}</b>.</div>`;
+            } else {
+                const z = pu.zona, e = pu.edad, g = pu.gusto;
+                const zonaHtml = fila('De ' + (z.ciudad || 'la ciudad'), z.pctCiudad, 110)
+                    + fila('Resto de la provincia', z.pctProvincia, 110)
+                    + fila('Otras provincias', z.pctOtras, 110)
+                    + (z.localidades.length
+                        ? `<div style="font-size:.75rem;color:var(--mv-suave);margin:10px 0 6px;">Localidades de origen</div>` + z.localidades.map(l => fila(l.nombre, l.porcentaje, 110)).join('')
+                        : '')
+                    + sinDato(z.pctSinDato);
+                const edadHtml = e.rangos.map(r => fila(r.rango, r.porcentaje, 90)).join('') + sinDato(e.pctSinDato);
+
+                // Se compara el género favorito del público con los géneros de las películas vistas (total histórico).
+                const prog = {};
+                ((m.periodos.total && m.periodos.total.generos) || []).forEach(x => { prog[String(x.nombre).toLowerCase()] = x.porcentaje; });
+                let mayorBrecha = null;
+                const gustoHtml = g.generos.map(x => {
+                    const enPantalla = prog[String(x.genero).toLowerCase()];
+                    if (x.genero !== 'Otros') {
+                        const brecha = x.porcentaje - (enPantalla || 0);
+                        if (!mayorBrecha || brecha > mayorBrecha.brecha) mayorBrecha = { genero: x.genero, publico: x.porcentaje, pantalla: enPantalla || 0, brecha };
+                    }
+                    const sub = x.genero === 'Otros' ? ''
+                        : `<div style="font-size:.7rem;color:var(--mv-suave);margin:-3px 0 8px 98px;">${enPantalla != null ? `En pantalla: ${enPantalla}% de las visitas` : 'No aparece entre las visitas registradas'}</div>`;
+                    return fila(x.genero, x.porcentaje, 90) + sub;
+                }).join('') + sinDato(g.pctSinDato);
+                const lectura2 = mayorBrecha && mayorBrecha.brecha >= 10
+                    ? `<p style="margin:.6rem 0 0;font-size:.8rem;line-height:1.5;">Al <b>${mayorBrecha.publico}%</b> del público le gusta más <b>${esc(mayorBrecha.genero)}</b>, pero solo representa el <b>${mayorBrecha.pantalla}%</b> de las visitas.</p>`
+                    : '';
+
+                seccionE = titulo
+                    + `<div style="font-size:.75rem;color:var(--mv-suave);margin:-.3rem 0 .7rem;">Sobre las ${pu.personas} personas que visitaron el cine alguna vez (no depende del período elegido). Solo porcentajes.</div>`
+                    + grilla(
+                        tarjeta('De dónde viene el público', zonaHtml) +
+                        tarjeta('Edad', edadHtml) +
+                        tarjeta('Género favorito del público (según su ADN cinéfilo)', gustoHtml + lectura2));
+            }
+        }
 
         return `<div style="${TEMAS[opts.tema] || TEMAS.claro}color:var(--mv-texto);">
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.9rem;">${chips}</div>
-            ${lectura}${seccionA}${seccionB}${seccionC}${seccionD}</div>`;
+            ${lectura}${seccionA}${seccionB}${seccionC}${seccionD}${seccionE}</div>`;
     }
 
     return { html };
