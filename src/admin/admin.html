@@ -1658,6 +1658,22 @@
                 <label>Términos y condiciones</label>
                 <textarea id="inputTerminos" rows="2" placeholder="Términos específicos del premio..."></textarea>
             </div>
+            <!-- Código de canje -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Código de canje <span class="required">*</span></label>
+                    <select id="inputTipoCodigo" onchange="adminUI.toggleCodigoPersonalizado(this.value)">
+                        <option value="">Seleccionar...</option>
+                        <option value="RANDOM">🎲 Random (uno distinto por canje)</option>
+                        <option value="PERSONALIZADO">✏️ Personalizado (el mismo para todos)</option>
+                    </select>
+                </div>
+                <div class="form-group" id="campoCodigoPersonalizado" style="display:none;">
+                    <label>Código personalizado <span class="required">*</span></label>
+                    <input type="text" id="inputCodigoPersonalizado" placeholder="Ej: CINEMARKETER20" maxlength="100">
+                    <small style="color:#999;">Todos los que canjeen este premio van a recibir este mismo código.</small>
+                </div>
+            </div>
             <!-- Campos ENTREGA (comunes a todos los tipos) -->
             <div id="campoEntregaComun" style="display:none;">
                 <hr style="margin:0.5rem 0;border-color:#f0f0f0;">
@@ -1992,6 +2008,20 @@
             <div class="form-group">
                 <label>Términos y condiciones</label>
                 <textarea id="formPremiumTerminos" rows="2" placeholder="Términos específicos..."></textarea>
+            </div>
+            <!-- Código de canje (no aplica a sorteos) -->
+            <div class="form-group" id="campoPremiumTipoCodigo">
+                <label>Código de canje <span class="required">*</span></label>
+                <select id="formPremiumTipoCodigo" onchange="adminPremiosPremium.toggleCodigoPersonalizado(this.value)">
+                    <option value="">Seleccionar...</option>
+                    <option value="RANDOM">🎲 Random (uno distinto por canje)</option>
+                    <option value="PERSONALIZADO">✏️ Personalizado (el mismo para todos)</option>
+                </select>
+            </div>
+            <div class="form-group" id="campoPremiumCodigoPersonalizado" style="display:none;">
+                <label>Código personalizado <span class="required">*</span></label>
+                <input type="text" id="formPremiumCodigoPersonalizado" placeholder="Ej: CINEMARKETER20" maxlength="100">
+                <small style="color:#999;">Todos los que canjeen este premio van a recibir este mismo código.</small>
             </div>
             <div class="form-group">
                 <label>Estado</label>

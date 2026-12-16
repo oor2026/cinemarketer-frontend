@@ -235,6 +235,8 @@ const adminPremiosPremium = {
         document.getElementById('formPremiumPartner').value  = '';
         document.getElementById('formPremiumWebsite').value  = '';
         document.getElementById('formPremiumTerminos').value = '';
+        document.getElementById('formPremiumTipoCodigo').value          = '';
+        document.getElementById('formPremiumCodigoPersonalizado').value = '';
         this.toggleCamposTipo('CANJEABLE');
         document.getElementById('formPremiumDescuentoTipo').value      = 'PERCENTAGE';
         document.getElementById('formPremiumDescuentoValor').value     = '';
@@ -278,6 +280,8 @@ const adminPremiosPremium = {
                     document.getElementById('formPremiumWebsite').value  = p.website || '';
                     document.getElementById('formPremiumTerminos').value = p.termsConditions || '';
                     document.getElementById('formPremiumActivo').value      = p.active ? 'true' : 'false';
+                    document.getElementById('formPremiumTipoCodigo').value          = p.codeMode || 'RANDOM';
+                    document.getElementById('formPremiumCodigoPersonalizado').value = p.customCode || '';
                     if (p.drawDate) {
                         document.getElementById('formPremiumFechaSorteo').value = p.drawDate.substring(0, 16);
                     }
@@ -362,6 +366,16 @@ const adminPremiosPremium = {
         if (campoExperiencia)   campoExperiencia.style.display   = tipo === 'EXPERIENCIA' ? 'block' : 'none';
         if (campoMerchandising) campoMerchandising.style.display = tipo === 'CANJEABLE'   ? 'block' : 'none';
         if (campoTicket)        campoTicket.style.display        = tipo === 'TICKET'      ? 'block' : 'none';
+
+        // Código de canje: no aplica a sorteos
+        const campoTipoCodigo = document.getElementById('campoPremiumTipoCodigo');
+        if (campoTipoCodigo) campoTipoCodigo.style.display = tipo !== 'SORTEO' ? 'block' : 'none';
+        this.toggleCodigoPersonalizado(document.getElementById('formPremiumTipoCodigo')?.value || '', tipo);
+    },
+
+    toggleCodigoPersonalizado(modo, tipo = document.getElementById('formPremiumTipo')?.value) {
+        const campo = document.getElementById('campoPremiumCodigoPersonalizado');
+        if (campo) campo.style.display = tipo !== 'SORTEO' && modo === 'PERSONALIZADO' ? 'block' : 'none';
     },
 
     // ------------------------------------------
@@ -434,6 +448,13 @@ const adminPremiosPremium = {
         const tipo        = document.getElementById('formPremiumTipo').value;
         const fechaSorteo = document.getElementById('formPremiumFechaSorteo').value;
 
+        const tipoCodigo          = document.getElementById('formPremiumTipoCodigo').value;
+        const codigoPersonalizado = document.getElementById('formPremiumCodigoPersonalizado').value.trim();
+        if (tipo !== 'SORTEO') {
+            if (!tipoCodigo) { alert('Elegí el tipo de código de canje'); return; }
+            if (tipoCodigo === 'PERSONALIZADO' && !codigoPersonalizado) { alert('Escribí el código personalizado'); return; }
+        }
+
         const body = {
             name:            nombre,
             description:     document.getElementById('formPremiumDescripcion').value.trim(),
@@ -474,6 +495,8 @@ const adminPremiosPremium = {
             cinemaRestrictions:   tipo === 'TICKET' ? document.getElementById('formPremiumRestriccionesCine').value.trim() || null : null,
             ticketsIncluded:      tipo === 'TICKET' ? parseInt(document.getElementById('formPremiumCantidadEntradas').value) || null : null,
             includesSnack:        tipo === 'TICKET' ? (document.getElementById('formPremiumIncluyeConsumicion').value !== '' ? document.getElementById('formPremiumIncluyeConsumicion').value === 'true' : null) : null,
+            codeMode:             tipo !== 'SORTEO' ? tipoCodigo : 'RANDOM',
+            customCode:           tipo !== 'SORTEO' && tipoCodigo === 'PERSONALIZADO' ? codigoPersonalizado : null,
         };
 
         const url    = this.editandoId ? `${CONFIG.API_URL}/admin/premium/rewards/${this.editandoId}` : `${CONFIG.API_URL}/admin/premium/rewards`;
