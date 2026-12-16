@@ -335,6 +335,9 @@ const adminUI = {
         document.getElementById('inputVencimiento').value = '';
         document.getElementById('inputActivo').value      = 'true';
         document.getElementById('inputTerminos').value    = '';
+        document.getElementById('inputTipoCodigo').value          = '';
+        document.getElementById('inputCodigoPersonalizado').value = '';
+        adminUI.toggleCodigoPersonalizado('');
         document.getElementById('imagePreview').style.display     = 'none';
         document.getElementById('imagePlaceholder').style.display = 'flex';
         document.getElementById('inputImagen').value      = '';
@@ -361,6 +364,9 @@ const adminUI = {
                 document.getElementById('inputTerminos').value         = premio.termsConditions || '';
                 document.getElementById('inputPartner').value          = premio.partner || '';
                 document.getElementById('inputWebsite').value          = premio.website || '';
+                document.getElementById('inputTipoCodigo').value          = premio.codeMode || 'RANDOM';
+                document.getElementById('inputCodigoPersonalizado').value = premio.customCode || '';
+                adminUI.toggleCodigoPersonalizado(premio.codeMode || 'RANDOM');
 
                 adminUI.toggleCamposTipoComun(premio.rewardType);
                 if (premio.rewardType === 'MERCHANDISING') {
@@ -473,6 +479,11 @@ const adminUI = {
             if (campo) campo.style.display = modalidad === 'RETIRO_PRESENCIAL' ? 'block' : 'none';
         },
 
+        toggleCodigoPersonalizado(modo) {
+            const campo = document.getElementById('campoCodigoPersonalizado');
+            if (campo) campo.style.display = modo === 'PERSONALIZADO' ? 'block' : 'none';
+        },
+
     // ------------------------------------------
     // PREVIEW DE IMAGEN (antes de guardar)
     // ------------------------------------------
@@ -525,6 +536,17 @@ const adminUI = {
             return;
         }
 
+        const tipoCodigo          = document.getElementById('inputTipoCodigo').value;
+        const codigoPersonalizado = document.getElementById('inputCodigoPersonalizado').value.trim();
+        if (!tipoCodigo) {
+            toast('Elegí el tipo de código de canje', 'error');
+            return;
+        }
+        if (tipoCodigo === 'PERSONALIZADO' && !codigoPersonalizado) {
+            toast('Escribí el código personalizado', 'error');
+            return;
+        }
+
         const payload = {
             name:            nombre,
             rewardType:      tipo,
@@ -571,6 +593,8 @@ const adminUI = {
             deliveryMethod:       document.getElementById('inputModalidadEntrega').value || null,
             deliveryCost:         document.getElementById('inputCostoEntrega').value || null,
             pickupPoint:          document.getElementById('inputModalidadEntrega').value === 'RETIRO_PRESENCIAL' ? document.getElementById('inputPuntoRetiro').value.trim() || null : null,
+            codeMode:             tipoCodigo,
+            customCode:           tipoCodigo === 'PERSONALIZADO' ? codigoPersonalizado : null,
         };
 
         const btnGuardar = document.querySelector('.btn-guardar');
