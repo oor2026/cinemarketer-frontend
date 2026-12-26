@@ -36,6 +36,10 @@ body {
 }
 
 body.act-sin-scroll { overflow: hidden; }
+/* Con el juego o un modal abierto, que tampoco se pueda desplazar la página de atrás.
+   Como html tiene overflow-x: clip, el overflow del body no pasa a la ventana: hay que
+   frenarlo en html. Si no, en la compu queda una barra de scroll que no mueve nada. */
+html:has(> body.act-sin-scroll) { overflow: hidden; }
 
 a { color: inherit; }
 
@@ -459,6 +463,265 @@ body.act-finalizada .act { min-height: 100vh; min-height: 100svh; display: flex;
 .act-resultado-datos small { color: var(--tenue); font-size: 0.75rem; }
 .act-resultado-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
 
+/* ---------- Juego de tablero ---------- */
+/* La pantalla ocupa todo el alto y el tablero se dibuja para entrar entero: nunca hay scroll. */
+.act-juego.act-juego-tb {
+    overflow: hidden; color: var(--texto);
+    background:
+        radial-gradient(90% 60% at 50% 0%, color-mix(in srgb, var(--acento) 18%, transparent), transparent 70%),
+        linear-gradient(color-mix(in srgb, var(--fondo) 35%, transparent), color-mix(in srgb, var(--fondo) 72%, transparent)),
+        var(--tb-fondo-img, none) center / cover no-repeat,
+        var(--fondo);
+    /* Tema oscuro (el de siempre) */
+    --tb-cas: linear-gradient(160deg, #2e2a3a, #1a1722);
+    --tb-cas-borde: rgba(255, 255, 255, 0.24);
+    --tb-cas-sombra: rgba(0, 0, 0, 0.5);
+    --tb-cas-comun: linear-gradient(160deg, #3b3748, #26222f);
+    --tb-ruta: rgba(255, 255, 255, 0.14);
+    --tb-ruta-borde: rgba(0, 0, 0, 0.38);
+    --tb-flecha: rgba(255, 255, 255, 0.92);
+    --tb-tablero: color-mix(in srgb, var(--superficie) 72%, transparent);
+}
+/* Tema claro: lo define la campaña en el admin */
+.act-juego.act-tema-claro {
+    --fondo: #f3eee6;
+    --superficie: rgba(255, 255, 255, 0.92);
+    --superficie-2: #ebe5da;
+    --borde: rgba(30, 24, 40, 0.13);
+    --texto: #1d1a26;
+    --tenue: #5d5669;
+    --bien: #15803d;
+    --mal: #dc2626;
+    --tb-cas: linear-gradient(160deg, #ffffff, #ebe6f1);
+    --tb-cas-borde: rgba(30, 24, 40, 0.2);
+    --tb-cas-sombra: rgba(30, 24, 40, 0.28);
+    --tb-cas-comun: linear-gradient(160deg, #e7e2ec, #d6cfe0);
+    --tb-ruta: rgba(255, 255, 255, 0.78);
+    --tb-ruta-borde: rgba(30, 24, 40, 0.16);
+    --tb-flecha: color-mix(in srgb, var(--acento) 80%, #000);
+    --tb-tablero: rgba(255, 255, 255, 0.55);
+}
+.act-juego-tb .act-juego-cab { max-width: 1400px; flex: none; padding: 10px 16px 8px; }
+.act-juego-tb .act-juego-titulo { color: var(--texto); font-size: 1rem; }
+
+.act-tb {
+    flex: 1; min-height: 0; width: 100%; max-width: 1400px; margin: 0 auto; padding: 0 16px 12px;
+    display: grid; gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "datos" "zona" "panel";
+}
+.act-tb-datos { grid-area: datos; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.act-tb-datos div {
+    background: color-mix(in srgb, var(--superficie) 86%, transparent); border: 1px solid var(--borde);
+    border-radius: 12px; padding: 7px 4px; text-align: center; backdrop-filter: blur(6px);
+}
+.act-tb-datos strong { display: block; font-family: var(--titulos); font-size: 1.25rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.act-tb-datos strong span, .act-tb-datos strong small { font-size: 0.72rem; color: var(--tenue); font-weight: 600; }
+.act-tb-datos > div > small { color: var(--tenue); font-size: 0.72rem; }
+.act-tb-zona { grid-area: zona; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.act-tb-panel { grid-area: panel; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+
+/* En la compu: el tablero grande a la izquierda y los datos y el dado a la derecha */
+@media (min-width: 640px) and (min-aspect-ratio: 1/1) {
+    .act-tb {
+        grid-template-columns: minmax(0, 1fr) 280px;
+        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-areas: "zona datos" "zona panel";
+        gap: 12px 20px; padding-bottom: 18px;
+    }
+    .act-tb-datos { grid-template-columns: 1fr 1fr; align-self: start; margin-top: 8px; }
+    .act-tb-datos div { padding: 12px 6px; }
+    .act-tb-datos strong { font-size: 1.6rem; }
+    .act-tb-panel { align-self: start; padding-top: 6px; }
+}
+/* Celular acostado o pantallas bajas: datos y dado más compactos para que todo entre */
+@media (min-width: 640px) and (min-aspect-ratio: 1/1) and (max-height: 560px) {
+    .act-juego-tb .act-juego-cab { padding: 6px 12px 4px; }
+    .act-tb { gap: 8px 14px; padding-bottom: 8px; grid-template-columns: minmax(0, 1fr) 240px; }
+    .act-tb-datos { gap: 6px; margin-top: 0; }
+    .act-tb-datos div { padding: 4px 4px; }
+    .act-tb-datos strong { font-size: 1.05rem; }
+    .act-tb-mensaje { min-height: 20px; font-size: 0.92rem; }
+    .act-tb-dado { padding: 8px 18px 8px 8px; font-size: 0.95rem; gap: 10px; }
+    .act-tb-cara { width: 36px; height: 36px; padding: 4px; }
+    .act-tb-control .act-tenue { margin: 0; font-size: 0.8rem; }
+    .act-tb-control .act-cuenta, .act-tb-control .act-resultado-botones { margin-top: 4px; }
+}
+
+/* El tablero */
+.act-tb-tablero {
+    position: relative; flex: none; border-radius: 22px;
+    background: var(--tb-tablero) center / cover no-repeat;
+    border: 1px solid var(--borde);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.act-tb-con-imagen::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: color-mix(in srgb, var(--fondo) 22%, transparent);
+}
+.act-tb-camino { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.act-tb-ruta-borde, .act-tb-ruta { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.act-tb-ruta-borde { stroke: var(--tb-ruta-borde); }
+.act-tb-ruta { stroke: var(--tb-ruta); }
+.act-tb-flecha {
+    fill: none; stroke: var(--tb-flecha); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+    vector-effect: non-scaling-stroke; animation: act-tb-flujo 2.6s ease-in-out infinite;
+}
+@keyframes act-tb-flujo { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+/* Casilleros: tapados muestran solo el número; al caer se dan vuelta */
+.act-tb-cas {
+    position: absolute; left: 0; top: 0; width: var(--cas); height: var(--cas);
+    transform: translate(-50%, -50%); perspective: 600px; z-index: 1;
+}
+.act-tb-giro {
+    position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.act-tb-dest .act-tb-giro { transform: rotateY(180deg); }
+.act-tb-frente, .act-tb-dorso {
+    position: absolute; inset: 0; border-radius: 28%;
+    -webkit-backface-visibility: hidden; backface-visibility: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+}
+.act-tb-frente {
+    background: var(--tb-cas); border: 2px solid var(--tb-cas-borde); color: var(--texto);
+    font-family: var(--titulos); font-weight: 800; font-size: max(10px, calc(var(--cas) * 0.38));
+    box-shadow: 0 calc(var(--cas) * 0.07) 0 var(--tb-cas-sombra), 0 4px 10px rgba(0, 0, 0, 0.22);
+}
+.act-tb-dorso {
+    transform: rotateY(180deg); color: #fff; border: 2px solid rgba(255, 255, 255, 0.6);
+    box-shadow: 0 calc(var(--cas) * 0.07) 0 rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.22);
+}
+.act-tb-dorso small { position: absolute; top: 7%; left: 10%; font-size: max(7px, calc(var(--cas) * 0.2)); font-weight: 700; opacity: 0.85; }
+.act-tb-dorso > i.fas { font-size: max(9px, calc(var(--cas) * 0.34)); margin-top: 10%; }
+.act-tb-dorso b { font-size: max(8px, calc(var(--cas) * 0.24)); font-weight: 800; margin-top: 2px; }
+.act-tb-dorso.act-tb-suma { background: linear-gradient(160deg, #22c55e, #15803d); }
+.act-tb-dorso.act-tb-resta { background: linear-gradient(160deg, #f05252, #b91c1c); }
+.act-tb-dorso.act-tb-avanza { background: linear-gradient(160deg, #3b82f6, #1d4ed8); }
+.act-tb-dorso.act-tb-retrocede { background: linear-gradient(160deg, #f59e0b, #b45309); }
+.act-tb-dorso.act-tb-pregunta { background: linear-gradient(160deg, #a855f7, #7e22ce); }
+.act-tb-dorso.act-tb-extra { background: linear-gradient(160deg, #06b6d4, #0e7490); }
+.act-tb-dorso.act-tb-comun { background: var(--tb-cas-comun); color: var(--tenue); border-color: var(--tb-cas-borde); }
+.act-tb-punto { width: 18%; height: 18%; border-radius: 50%; background: currentColor; opacity: 0.6; margin-top: 10%; }
+.act-tb-revela { animation: act-tb-pop 0.7s ease; z-index: 3; }
+@keyframes act-tb-pop {
+    0% { transform: translate(-50%, -50%) scale(1); }
+    35% { transform: translate(-50%, -50%) scale(1.32); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+}
+.act-tb-actual .act-tb-frente, .act-tb-actual .act-tb-dorso {
+    box-shadow: 0 0 0 3px var(--acento), 0 0 18px color-mix(in srgb, var(--acento) 80%, transparent);
+}
+
+/* Salida y meta: más grandes, con la imagen de la campaña o un ícono */
+.act-tb-extremo { width: calc(var(--cas) * 1.3); height: calc(var(--cas) * 1.3); z-index: 2; }
+.act-tb-extremo-disco {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+    border-radius: 50%; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    font-size: calc(var(--cas) * 0.5);
+}
+.act-tb-salida .act-tb-extremo-disco { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--acento) 55%, #fff), var(--acento) 60%, color-mix(in srgb, var(--acento) 60%, #000)); color: var(--sobre-acento); }
+.act-tb-meta .act-tb-extremo-disco { background: radial-gradient(circle at 35% 30%, #fff2b8, var(--oro) 60%, #a77d12); color: #3b2a00; }
+.act-tb-extremo-disco img { width: 100%; height: 100%; object-fit: cover; }
+.act-tb-extremo-txt {
+    position: absolute; left: 50%; top: 100%; transform: translate(-50%, -30%);
+    padding: 2px 8px; border-radius: 999px; background: var(--acento); color: var(--sobre-acento);
+    font-size: max(9px, calc(var(--cas) * 0.22)); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+    white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.act-tb-meta .act-tb-extremo-txt { top: auto; bottom: 100%; transform: translate(-50%, 30%); background: var(--oro); color: #3b2a00; }
+.act-tb-actual.act-tb-extremo .act-tb-extremo-disco { box-shadow: 0 0 0 3px var(--acento), 0 0 22px var(--acento); }
+
+/* La ficha: el personaje elegido o una bolita del color de la campaña */
+.act-tb-ficha {
+    position: absolute; left: 0; top: 0; width: calc(var(--cas) * 0.82); height: calc(var(--cas) * 0.82);
+    transform: translate(-50%, -92%); z-index: 5; pointer-events: none;
+    transition: left 0.2s ease, top 0.2s ease; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45));
+}
+.act-tb-ficha-cuerpo { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.act-tb-ficha-bola {
+    background: radial-gradient(circle at 35% 30%, #fff, var(--acento) 55%, color-mix(in srgb, var(--acento) 60%, #000));
+    border: 2px solid #fff;
+}
+.act-tb-ficha-pj { overflow: hidden; border: 3px solid var(--acento); background: var(--superficie-2); box-shadow: 0 0 0 2px #fff; }
+.act-tb-ficha-pj img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.act-tb-salta .act-tb-ficha-cuerpo { animation: act-tb-salto 0.23s ease-out; }
+@keyframes act-tb-salto { 0% { transform: none; } 45% { transform: translateY(-35%) scale(1.06); } 100% { transform: none; } }
+
+.act-tb-mensaje { min-height: 28px; text-align: center; font-family: var(--titulos); font-weight: 700; font-size: 1.05rem; }
+.act-tb-msg-bien { color: var(--bien); }
+.act-tb-msg-mal { color: var(--mal); }
+.act-tb-msg-info { color: #a855f7; }
+.act-tb-control { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.act-tb-control .act-accion-titulo { margin: 0; }
+.act-tb-dado {
+    display: inline-flex; align-items: center; gap: 14px; padding: 12px 26px 12px 14px;
+    border: none; border-radius: 999px; background: var(--acento); color: var(--sobre-acento);
+    font-weight: 800; font-size: 1.1rem; cursor: pointer; font-family: inherit;
+    box-shadow: 0 10px 30px color-mix(in srgb, var(--acento) 40%, transparent);
+}
+.act-tb-dado:disabled { opacity: 0.85; cursor: default; }
+.act-tb-cara {
+    width: 48px; height: 48px; border-radius: 10px; background: #fff; padding: 6px;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.15);
+}
+.act-tb-cara i { border-radius: 50%; }
+.act-tb-cara i.on { background: #14121a; }
+.act-tb-girando .act-tb-cara { animation: act-tb-giro 0.3s linear infinite; }
+@keyframes act-tb-giro { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+
+.act-tb-overlay {
+    position: fixed; inset: 0; z-index: 110; overflow-y: auto; display: flex;
+    background: color-mix(in srgb, var(--fondo) 97%, transparent);
+    padding-top: calc(60px + env(safe-area-inset-top));
+}
+.act-tb-overlay[hidden] { display: none; }
+.act-juego-tb .act-tb-overlay { background: var(--fondo); }
+.act-tb-preg-titulo { color: #a855f7; margin: 0 0 12px; }
+
+/* Elegir personaje */
+.act-tb-elegir { text-align: center; }
+.act-tb-elegir-titulo { font-family: var(--titulos); font-size: 1.6rem; margin: 0; }
+.act-tb-personajes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; width: 100%; margin: 18px 0 20px; }
+.act-tb-personaje {
+    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px 12px;
+    border-radius: 16px; border: 2px solid var(--borde); background: var(--superficie); color: var(--texto);
+    cursor: pointer; font: inherit; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.act-tb-personaje:hover { transform: translateY(-2px); }
+.act-tb-personaje[aria-checked="true"] {
+    border-color: var(--acento); transform: translateY(-3px);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 35%, transparent);
+}
+.act-tb-personaje-img { width: 86px; height: 86px; border-radius: 50%; overflow: hidden; background: var(--superficie-2); }
+.act-tb-personaje-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.act-tb-personaje-nombre { font-weight: 700; font-size: 0.92rem; }
+.act-tb-elegir-error { color: var(--mal); min-height: 1.2em; margin: 10px 0 0; }
+
+@media (max-width: 600px) {
+    .act-juego-tb .act-juego-cab { padding: 8px 10px 6px; }
+    .act-tb { padding: 0 8px 10px; gap: 8px; }
+    .act-tb-datos { gap: 6px; }
+    .act-tb-datos div { padding: 5px 2px; border-radius: 10px; }
+    .act-tb-datos strong { font-size: 1.02rem; }
+    .act-tb-datos > div > small { font-size: 0.66rem; }
+    .act-tb-tablero { border-radius: 16px; }
+    .act-tb-mensaje { min-height: 22px; font-size: 0.95rem; }
+    .act-tb-dado { padding: 9px 22px 9px 10px; font-size: 1rem; gap: 10px; }
+    .act-tb-cara { width: 40px; height: 40px; padding: 5px; }
+    .act-tb-control .act-tenue { margin: 0; font-size: 0.82rem; }
+    .act-tb-personajes { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+    .act-tb-personaje-img { width: 68px; height: 68px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .act-tb-ficha { transition: none; }
+    .act-tb-salta .act-tb-ficha-cuerpo, .act-tb-girando .act-tb-cara, .act-tb-flecha, .act-tb-revela { animation: none; }
+    .act-tb-giro { transition-duration: 0.01s; }
+}
+
 /* ---------- Aviso ---------- */
 .act-aviso {
     position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -621,6 +884,7 @@ body.act-finalizada .act { min-height: 100vh; min-height: 100svh; display: flex;
 .act-login-legal { font-size: 0.78rem; text-align: center; margin-top: 12px; }
 .act-google-perfil { z-index: 160; }
 .act-google-perfil .act-modal-caja { max-width: 440px; }
+
 /* ---------- Campañas sin registro: anotarse con nombre y email ---------- */
 .act-check { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 0; font-weight: 600; font-size: 0.88rem; line-height: 1.4; cursor: pointer; }
 .act-login .act-check { margin: 12px 0 0; color: #e9e5f1; }
