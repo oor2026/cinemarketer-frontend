@@ -108,7 +108,7 @@ var adminJuegos = window.adminJuegos || {
         cont.innerHTML = `
             <div class="jg-tabla-wrap">
                 <table class="jg-tabla">
-                    <thead><tr><th>Campaña</th><th>Estado</th><th>Inicio</th><th>Cierre</th><th>Preguntas por día</th><th></th></tr></thead>
+                    <thead><tr><th>Campaña</th><th>Estado</th><th>Inicio</th><th>Cierre</th><th>Juego</th><th></th></tr></thead>
                     <tbody>
                         ${this.campanias.map(c => `
                             <tr class="jg-fila-link" onclick="adminJuegos.verDetalle(${Number(c.id)})">
@@ -116,7 +116,7 @@ var adminJuegos = window.adminJuegos || {
                                 <td>${this.badgeEstado(c.estado)}</td>
                                 <td>${this.fechaHora(c.inicio)}</td>
                                 <td>${this.fechaHora(c.cierre)}</td>
-                                <td>${Number(c.preguntasPorDia)}</td>
+                                <td>${c.tipoJuego === 'TABLERO' ? '<span class="jg-tag-tablero"><i class="fas fa-dice"></i> Tablero</span>' : `Trivia · ${Number(c.preguntasPorDia)} por día`}</td>
                                 <td class="jg-flecha"><i class="fas fa-chevron-right"></i></td>
                             </tr>`).join('')}
                     </tbody>
@@ -135,7 +135,8 @@ var adminJuegos = window.adminJuegos || {
                 inicio: `${iso(manana)}T00:00`, cierre: `${iso(fin)}T23:59`,
                 preguntasPorDia: 10, segundosPorPregunta: 15, premioTexto: '', premioDescripcion: '', premioImagenUrl: '',
                 cantidadGanadores: 1, cantidadSuplentes: 2, diasParaReclamar: 7, basesCondiciones: '', fondoUrl: '', colorAcento: '#e50914',
-                modoAcceso: 'CINEMARKETER', pedirNovedades: true, modoResultado: 'PREMIO', avisarClasificados: false
+                modoAcceso: 'CINEMARKETER', pedirNovedades: true, modoResultado: 'PREMIO', avisarClasificados: false,
+                tipoJuego: 'TRIVIA'
             },
             tandas: null
         };
@@ -196,11 +197,14 @@ var adminJuegos = window.adminJuegos || {
         const c = this.detalle.campania;
         document.getElementById('adminJuegosBtnNueva').style.display = 'none';
         const nueva = !c.id;
+        const tablero = this.esTablero(c);
+        // El tablero no tiene tandas diarias: tiene su propia pestaña con casilleros, imagen y sonidos.
+        const juego = tablero ? ['tablero', 'preguntas'] : ['preguntas', 'tandas'];
         const pestanias = nueva ? ['datos']
-            : c.estado === 'BORRADOR' ? ['datos', 'preguntas', 'tandas']
-            : ['datos', 'preguntas', 'tandas', 'ranking'];
+            : c.estado === 'BORRADOR' ? ['datos', ...juego]
+            : ['datos', ...juego, 'ranking'];
         if (!pestanias.includes(this.pestania)) this.pestania = 'datos';
-        const nombres = { datos: 'Datos', preguntas: `Preguntas (${this.preguntas.length})`, tandas: 'Tandas diarias', ranking: 'Ranking y ganadores' };
+        const nombres = { datos: 'Datos', tablero: 'Tablero', preguntas: `Preguntas (${this.preguntas.length})`, tandas: 'Tandas diarias', ranking: 'Ranking y ganadores' };
 
         this.contenedor().innerHTML = `
             <div class="jg-detalle-cab">
@@ -217,7 +221,8 @@ var adminJuegos = window.adminJuegos || {
             </div>
             <div id="jgPanel"></div>`;
 
-        if (this.pestania === 'preguntas' && !nueva) this.renderPreguntas();
+        if (this.pestania === 'tablero' && !nueva) this.renderTablero();
+        else if (this.pestania === 'preguntas' && !nueva) this.renderPreguntas();
         else if (this.pestania === 'tandas' && !nueva) this.renderTandas();
         else if (this.pestania === 'ranking' && !nueva) this.renderRanking();
         else this.renderDatos();
@@ -248,6 +253,9 @@ var adminJuegos = window.adminJuegos || {
 
     avisoEstado(c) {
         const t = this.detalle.tandas;
+        if (c.estado === 'BORRADOR' && this.esTablero(c)) {
+            return '<div class="jg-aviso"><i class="fas fa-dice"></i> Antes de publicar: configurá el tablero en la pestaña "Tablero" y, si tiene casilleros de pregunta, cargá al menos tantas preguntas como casilleros de pregunta.</div>';
+        }
         if (c.estado === 'BORRADOR' && t) {
             const faltan = t.diasCompletos < t.dias.length;
             return `<div class="jg-aviso ${faltan ? 'jg-aviso-alerta' : 'jg-aviso-ok'}">
@@ -257,7 +265,9 @@ var adminJuegos = window.adminJuegos || {
             </div>`;
         }
         if (c.estado === 'ACTIVA') {
-            return '<div class="jg-aviso"><i class="fas fa-circle-play"></i> La campaña está en juego: solo se pueden cambiar los textos, el premio, las bases y la estética. Las preguntas de días futuros todavía se pueden editar.</div>';
+            return this.esTablero(c)
+                ? '<div class="jg-aviso"><i class="fas fa-circle-play"></i> La campaña está en juego: el tablero (casilleros, tiros y bonus) queda fijo. Se pueden cambiar los textos, el premio, las bases, la imagen y los sonidos.</div>'
+                : '<div class="jg-aviso"><i class="fas fa-circle-play"></i> La campaña está en juego: solo se pueden cambiar los textos, el premio, las bases y la estética. Las preguntas de días futuros todavía se pueden editar.</div>';
         }
         if (c.estado === 'CERRADA') {
             return '<div class="jg-aviso jg-aviso-alerta"><i class="fas fa-hourglass-end"></i> La campaña cerró. Revisá el ranking y publicá los ganadores en la pestaña "Ranking y ganadores".</div>';
@@ -321,6 +331,7 @@ var adminJuegos = window.adminJuegos || {
         const sinRegistro = c.modoAcceso === 'SIN_REGISTRO';
         const clasif = c.modoResultado === 'CLASIFICACION';
         const resultadoEditable = !['CERRADA', 'PUBLICADA', 'ARCHIVADA'].includes(c.estado);
+        const tablero = this.esTablero(c);
         const dis = cond => cond ? '' : 'disabled';
         const v = x => this.esc(x == null ? '' : x);
 
@@ -335,6 +346,17 @@ var adminJuegos = window.adminJuegos || {
                         ${slugEditable ? '' : '<small class="jg-ayuda">Ya publicada: la dirección no se cambia porque el enlace puede estar compartido.</small>'}</div>
                     <div class="form-group-admin"><label for="jgBajada">Bajada</label>
                         <input id="jgBajada" class="admin-input" maxlength="300" value="${v(c.bajada)}" placeholder="¿Cuánto sabés del universo Marvel?"></div>
+                </fieldset>
+
+                <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
+                    <legend>Tipo de juego</legend>
+                    <div class="jg-acceso">
+                        <label class="jg-acceso-opcion"><input type="radio" name="jgTipoJuego" value="TRIVIA" ${tablero ? '' : 'checked'} ${dis(slugEditable)} onchange="adminJuegos.cambiarTipoJuego()">
+                            <span><strong>Trivia</strong><small>Una tanda de preguntas por día. Gana quien más acierta en menos tiempo.</small></span></label>
+                        <label class="jg-acceso-opcion"><input type="radio" name="jgTipoJuego" value="TABLERO" ${tablero ? 'checked' : ''} ${dis(slugEditable)} onchange="adminJuegos.cambiarTipoJuego()">
+                            <span><strong>Tablero</strong><small>Estilo juego de la oca: tiros de dado por día, casilleros especiales y preguntas. Gana quien suma más puntos.</small></span></label>
+                    </div>
+                    ${slugEditable ? '' : '<small class="jg-ayuda">Ya publicada: el tipo de juego no se cambia.</small>'}
                 </fieldset>
 
                 <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
@@ -360,12 +382,13 @@ var adminJuegos = window.adminJuegos || {
                             <input id="jgCierre" type="datetime-local" class="admin-input" value="${v(String(c.cierre || '').slice(0, 16))}" ${dis(estructura)}></div>
                     </div>
                     <div class="jg-fila">
-                        <div class="form-group-admin"><label for="jgPpd">Preguntas por día *</label>
+                        <div class="form-group-admin jg-solo-trivia" ${tablero ? 'hidden' : ''}><label for="jgPpd">Preguntas por día *</label>
                             <input id="jgPpd" type="number" min="1" max="30" class="admin-input" value="${v(c.preguntasPorDia)}" ${dis(estructura)}></div>
-                        <div class="form-group-admin"><label for="jgSeg">Segundos por pregunta *</label>
+                        <div class="form-group-admin jg-solo-trivia" ${tablero ? 'hidden' : ''}><label for="jgSeg">Segundos por pregunta *</label>
                             <input id="jgSeg" type="number" min="5" max="120" class="admin-input" value="${v(c.segundosPorPregunta)}" ${dis(estructura)}></div>
                     </div>
-                    <small class="jg-ayuda">Hora de Argentina. Cada día de la campaña se juega una tanda nueva; un intento por persona por día.</small>
+                    <small class="jg-ayuda jg-solo-trivia" ${tablero ? 'hidden' : ''}>Hora de Argentina. Cada día de la campaña se juega una tanda nueva; un intento por persona por día.</small>
+                    <small class="jg-ayuda jg-solo-tablero" ${tablero ? '' : 'hidden'}>Hora de Argentina. Los tiros por día, cuántos casilleros tienen pregunta (pueden ser ninguno) y los segundos para responder se configuran en la pestaña "Tablero".</small>
                 </fieldset>
 
                 <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
@@ -500,6 +523,15 @@ var adminJuegos = window.adminJuegos || {
         document.querySelectorAll('.jg-solo-clasif').forEach(el => { el.hidden = !clasif; });
     },
 
+    esTablero(c) { return !!c && c.tipoJuego === 'TABLERO'; },
+
+    cambiarTipoJuego() {
+        const elegido = document.querySelector('input[name="jgTipoJuego"]:checked');
+        const tablero = !!elegido && elegido.value === 'TABLERO';
+        document.querySelectorAll('.jg-solo-trivia').forEach(el => { el.hidden = tablero; });
+        document.querySelectorAll('.jg-solo-tablero').forEach(el => { el.hidden = !tablero; });
+    },
+
     cambiarModoAcceso() {
         const elegido = document.querySelector('input[name="jgModoAcceso"]:checked');
         document.getElementById('jgNovedadesFila').hidden = !elegido || elegido.value !== 'SIN_REGISTRO';
@@ -530,8 +562,14 @@ var adminJuegos = window.adminJuegos || {
             modoAcceso: (document.querySelector('input[name="jgModoAcceso"]:checked') || {}).value || c.modoAcceso || 'CINEMARKETER',
             pedirNovedades: document.getElementById('jgNovedades').checked,
             modoResultado: (document.querySelector('input[name="jgModoResultado"]:checked') || {}).value || c.modoResultado || 'PREMIO',
-            avisarClasificados: document.getElementById('jgAvisarClasificados').checked
+            avisarClasificados: document.getElementById('jgAvisarClasificados').checked,
+            tipoJuego: (document.querySelector('input[name="jgTipoJuego"]:checked') || {}).value || c.tipoJuego || 'TRIVIA'
         };
+        // En el tablero, las preguntas por día no se usan y los segundos se definen en la pestaña "Tablero".
+        if (datos.tipoJuego === 'TABLERO') {
+            datos.preguntasPorDia = null;
+            datos.segundosPorPregunta = null;
+        }
         if (!datos.nombre) { this.aviso('Falta el nombre de la campaña', 'error'); return; }
 
         const boton = document.getElementById('jgBtnGuardar');
@@ -540,8 +578,9 @@ var adminJuegos = window.adminJuegos || {
             const guardada = c.id
                 ? await this.pedir(`/campanias/${c.id}`, { method: 'PUT', body: datos })
                 : await this.pedir('/campanias', { method: 'POST', body: datos });
-            this.aviso(c.id ? 'Cambios guardados' : 'Campaña creada. Ahora cargá las preguntas.', 'success');
-            await this.verDetalle(guardada.id, c.id ? 'datos' : 'preguntas');
+            const esTablero = datos.tipoJuego === 'TABLERO';
+            this.aviso(c.id ? 'Cambios guardados' : (esTablero ? 'Campaña creada. Ahora armá el tablero.' : 'Campaña creada. Ahora cargá las preguntas.'), 'success');
+            await this.verDetalle(guardada.id, c.id ? 'datos' : (esTablero ? 'tablero' : 'preguntas'));
         } catch (e) {
             this.aviso(e.message, 'error');
             boton.disabled = false;
@@ -564,11 +603,19 @@ var adminJuegos = window.adminJuegos || {
                 <button type="button" class="admin-btn-secondary" onclick="adminJuegos.abrirImportar()"><i class="fas fa-file-excel"></i> Subir Excel</button>
             </div>` : '';
 
+        // En el tablero, cuántas preguntas hacen falta depende de los casilleros de pregunta.
+        let notaTablero = '';
+        if (this.esTablero(c) && this.tablero && this.tablero.edicion && this.tablero.config && this.tablero.config.campaniaId === c.id) {
+            const n = Object.values(this.tablero.edicion).filter(x => x.tipo === 'PREGUNTA').length;
+            notaTablero = `<p class="jg-ayuda jg-ayuda-bloque">${n
+                ? `El tablero tiene ${n} ${n === 1 ? 'casillero' : 'casilleros'} de pregunta: hacen falta al menos ${n} ${n === 1 ? 'pregunta' : 'preguntas'} en el banco (hay ${this.preguntas.length}). Conviene cargar más, así cada jugador recibe preguntas distintas.`
+                : 'El tablero no tiene casilleros de pregunta, así que no hace falta cargar preguntas. Si querés que haya, sumalos en la pestaña "Tablero".'}</p>`;
+        }
         if (!this.preguntas.length) {
-            panel.innerHTML = barra + '<div class="jg-vacio">El banco está vacío. Cargá preguntas a mano, subilas desde un Excel o generalas desde TMDb.</div>';
+            panel.innerHTML = notaTablero + barra + '<div class="jg-vacio">El banco está vacío. Cargá preguntas a mano, subilas desde un Excel o generalas desde TMDb.</div>';
             return;
         }
-        panel.innerHTML = barra + `<div class="jg-preguntas">${this.preguntas.map(p => {
+        panel.innerHTML = notaTablero + barra + `<div class="jg-preguntas">${this.preguntas.map(p => {
             const jugada = p.diaAsignado && bloqueados.has(p.diaAsignado);
             const acciones = editable && !jugada ? `
                 <button type="button" title="Editar" onclick="adminJuegos.abrirPregunta(${Number(p.id)})"><i class="fas fa-pen"></i></button>
@@ -580,7 +627,7 @@ var adminJuegos = window.adminJuegos || {
                         <div class="jg-pregunta-texto">${this.esc(p.texto)}</div>
                         <div class="jg-opciones">${this.opcionesDe(p).map((o, i) =>
                             `<span class="${i + 1 === p.indiceCorrecta ? 'jg-correcta' : ''}">${i + 1 === p.indiceCorrecta ? '<i class="fas fa-check"></i> ' : ''}${this.esc(o)}</span>`).join('')}</div>
-                        <div class="jg-meta">${p.origen === 'TMDB' ? 'TMDb' : 'Manual'} · ${p.diaAsignado ? `Día ${this.dia(p.diaAsignado)}${jugada ? ' (ya jugada)' : ''}` : 'Sin día'}</div>
+                        <div class="jg-meta">${p.origen === 'TMDB' ? 'TMDb' : 'Manual'}${this.esTablero(c) ? '' : ` · ${p.diaAsignado ? `Día ${this.dia(p.diaAsignado)}${jugada ? ' (ya jugada)' : ''}` : 'Sin día'}`}</div>
                     </div>
                     <div class="jg-acciones">${acciones}</div>
                 </div>`;
@@ -1254,14 +1301,22 @@ var adminJuegos = window.adminJuegos || {
         const hayPropuesta = datos.ganadores.some(g => g.estado === 'PROPUESTO');
         const clasif = this.detalle.campania.modoResultado === 'CLASIFICACION';
         const quienes = clasif ? 'clasificados' : 'ganadores';
+        // En el tablero, "aciertos" son los puntos y "tiempoMs" la cantidad de tiros usados.
+        const tablero = this.esTablero(this.detalle.campania);
 
         const barra = [];
         if (estado === 'CERRADA') {
             barra.push(`<button type="button" class="admin-btn-${hayPropuesta ? 'secondary' : 'primary'}" onclick="adminJuegos.proponerGanadores()"><i class="fas fa-list-ol"></i> ${hayPropuesta ? 'Volver a proponer' : `Proponer ${quienes}`}</button>`);
             if (hayPropuesta) barra.push(`<button type="button" class="admin-btn-primary" onclick="adminJuegos.publicarGanadores()"><i class="fas fa-bullhorn"></i> Publicar ${quienes}</button>`);
         }
+        // Con los ganadores publicados: sumar como suplente al siguiente del ranking.
+        if (estado === 'PUBLICADA' && !clasif && datos.siguienteEnRanking) {
+            barra.push(`<button type="button" class="admin-btn-${datos.premiosVacantes > 0 ? 'primary' : 'secondary'}" onclick="adminJuegos.sumarSuplente()"><i class="fas fa-user-plus"></i> Sumar suplente: ${this.esc(datos.siguienteEnRanking)}</button>`);
+        }
+        this.ultimoCierre = datos;
         if (datos.ganadores.length) barra.push(`<button type="button" class="admin-btn-secondary" onclick="adminJuegos.descargarLista()"><i class="fas fa-file-csv"></i> Descargar lista (CSV)</button>`);
         this.ultimaLista = datos.ganadores;
+        this.ultimoRanking = datos.ranking;
         const ayuda = {
             ACTIVA: 'La campaña está en juego: el ranking se actualiza con cada partida. Podés descalificar a alguien si detectás algo raro.',
             PROGRAMADA: 'Todavía no empezó.',
@@ -1272,7 +1327,11 @@ var adminJuegos = window.adminJuegos || {
                 : `La campaña cerró. Revisá el ranking, descalificá si hace falta y después proponé los ${quienes}.`,
             PUBLICADA: clasif
                 ? 'Clasificados publicados. Descargá la lista para el sorteo final, que hace el organizador.'
-                : 'Ganadores publicados. Si el ganador no reclama a tiempo, el premio pasa solo al siguiente suplente (se revisa cada hora).',
+                : datos.premiosVacantes > 0
+                    ? `<strong>${datos.premiosVacantes === 1 ? 'Hay 1 premio sin ganador' : `Hay ${datos.premiosVacantes} premios sin ganador`}:</strong> no quedan suplentes en espera. ${datos.siguienteEnRanking
+                        ? `Con "Sumar suplente" pasa a ${this.esc(datos.siguienteEnRanking)}, el siguiente del ranking, que recibe el aviso en el acto.`
+                        : 'No queda nadie más en el ranking para sumar, así que el premio queda vacante.'}`
+                    : 'Ganadores publicados. Si el ganador no reclama a tiempo, el premio pasa solo al siguiente suplente (se revisa cada hora). Si se terminan los suplentes, podés sumar al siguiente del ranking.',
             ARCHIVADA: 'Campaña archivada.'
         }[estado] || '';
 
@@ -1299,15 +1358,15 @@ var adminJuegos = window.adminJuegos || {
         const ranking = datos.ranking.length ? `
             <h3 class="jg-subtitulo">Ranking (${datos.ranking.length} ${datos.ranking.length === 1 ? 'participante' : 'participantes'})</h3>
             <div class="jg-tabla-wrap"><table class="jg-tabla">
-                <thead><tr><th>#</th><th>Participante</th><th>Aciertos</th><th>Tiempo</th><th>Días</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>Participante</th><th>${tablero ? 'Puntos' : 'Aciertos'}</th><th>${tablero ? 'Tiros' : 'Tiempo'}</th><th>Días</th><th></th></tr></thead>
                 <tbody>${datos.ranking.map(f => `
                     <tr class="${f.motivoDescalificacion ? 'jg-descalificado' : ''}">
                         <td><strong>${f.posicion != null ? Number(f.posicion) : '—'}</strong></td>
                         <td>${this.esc(f.nombre)}${f.conCuenta === false ? ' <span class="jg-tag-sin-registro">Sin registro</span>' : ''}<div class="jg-tenue">${this.esc(f.email || '')}</div>${f.motivoDescalificacion ? `<div class="jg-texto-alerta">Descalificado: ${this.esc(f.motivoDescalificacion)}</div>` : ''}</td>
                         <td>${Number(f.aciertos)}</td>
-                        <td>${this.tiempo(f.tiempoMs)}</td>
+                        <td>${tablero ? Number(f.tiempoMs) : this.tiempo(f.tiempoMs)}</td>
                         <td>${Number(f.diasJugados)}</td>
-                        <td class="jg-celda-acciones">${yaPublicados ? '' : f.motivoDescalificacion
+                        <td class="jg-celda-acciones">${tablero ? `<button type="button" class="admin-btn-secondary jg-btn-chico" onclick="adminJuegos.verHistorial(${Number(f.participanteId)})"><i class="fas fa-clock-rotate-left"></i> Tiros</button>` : ''}${yaPublicados ? '' : f.motivoDescalificacion
                             ? `<button type="button" class="admin-btn-secondary jg-btn-chico" onclick="adminJuegos.rehabilitar(${Number(f.participanteId)})">Rehabilitar</button>`
                             : `<button type="button" class="jg-btn-peligro jg-btn-chico" onclick="adminJuegos.descalificar(${Number(f.participanteId)})">Descalificar</button>`}</td>
                     </tr>`).join('')}</tbody>
@@ -1397,7 +1456,18 @@ var adminJuegos = window.adminJuegos || {
         const motivo = prompt('¿Por qué pasa al suplente? (por ejemplo: no respondió, no cumple las bases)');
         if (motivo == null) return;
         if (!motivo.trim()) { this.aviso('Escribí el motivo', 'error'); return; }
-        this.accionCierre(`/ganadores/${ganadorId}/pasar-al-suplente`, { motivo: motivo.trim() }, 'El premio pasó al siguiente suplente');
+        this.accionCierre(`/ganadores/${ganadorId}/pasar-al-suplente`, { motivo: motivo.trim() }, 'Listo. Si quedaba un suplente, el premio pasó a él');
+    },
+
+    // Suma como suplente al siguiente del ranking que no está en la lista.
+    sumarSuplente() {
+        const d = this.ultimoCierre || {};
+        const c = this.detalle.campania;
+        const pregunta = d.premiosVacantes > 0
+            ? `¿Sumar a ${d.siguienteEnRanking} como suplente? Como hay un premio sin ganador, recibe el aviso ahora y tiene ${c.diasParaReclamar} días para reclamar.`
+            : `¿Sumar a ${d.siguienteEnRanking} como suplente? Queda en espera y recibe el premio solo si el que lo tiene no lo reclama o lo descartás.`;
+        if (!confirm(pregunta)) return;
+        this.accionCierre(`/campanias/${c.id}/ganadores/sumar-suplente`, undefined, 'Suplente sumado');
     },
 
     // ------------------------------------------
@@ -1482,6 +1552,498 @@ var adminJuegos = window.adminJuegos || {
     },
 
     // ------------------------------------------
+    // PESTAÑA: TABLERO (solo campañas de tipo TABLERO)
+    // ------------------------------------------
+    // Endpoints: /api/admin/juegos/campanias/{id}/tablero/... (ver AdminJuegosTableroController.java)
+    TIPOS_CASILLERO: {
+        SUMA:          { nombre: 'Suma puntos',   icono: 'fa-plus',         color: '#047857', fondo: '#d1fae5', unidad: 'puntos',               valor: 10 },
+        RESTA:         { nombre: 'Resta puntos',  icono: 'fa-minus',        color: '#b91c1c', fondo: '#fee2e2', unidad: 'puntos',               valor: 5 },
+        AVANZA:        { nombre: 'Avanza',        icono: 'fa-forward',      color: '#1d4ed8', fondo: '#dbeafe', unidad: 'casilleros',           valor: 3 },
+        RETROCEDE:     { nombre: 'Retrocede',     icono: 'fa-backward',     color: '#92400e', fondo: '#fef3c7', unidad: 'casilleros',           valor: 3 },
+        PREGUNTA:      { nombre: 'Pregunta',      icono: 'fa-question',     color: '#6d28d9', fondo: '#ede9fe', unidad: 'puntos si acierta',    valor: 20 },
+        TIRA_DE_NUEVO: { nombre: 'Tirá de nuevo', icono: 'fa-dice',         color: '#0e7490', fondo: '#cffafe', unidad: null,                   valor: 0 }
+    },
+
+    SONIDOS: {
+        acierto: { campo: 'sonidoAciertoUrl', titulo: 'Acierto', ayuda: 'Suena al acertar una pregunta o caer en un casillero que suma. Efecto corto, hasta 2 MB.' },
+        error:   { campo: 'sonidoErrorUrl',   titulo: 'Error',   ayuda: 'Suena al errar una pregunta o caer en un casillero que resta. Efecto corto, hasta 2 MB.' },
+        fondo:   { campo: 'sonidoFondoUrl',   titulo: 'Música de fondo', ayuda: 'Se repite mientras juegan, con botón de silencio. Hasta 8 MB.' }
+    },
+
+    // Imágenes del tablero: la del tablero, el fondo de la página y las de salida y meta.
+    IMAGENES_TABLERO: {
+        tablero: { campo: 'imagenUrl',       titulo: 'Imagen del tablero',  clase: 'jg-img-169',      ayuda: 'Plantilla temática detrás del camino. Horizontal, 1920 × 1080 px o similar.' },
+        fondo:   { campo: 'fondoImagenUrl',  titulo: 'Fondo de la página',  clase: 'jg-img-169',      ayuda: 'Lo que rodea al tablero. 1920 × 1080 px o más; se oscurece o aclara un poco según el tema.' },
+        salida:  { campo: 'salidaImagenUrl', titulo: 'Casillero de salida', clase: 'jg-img-cuadrada', ayuda: 'Cuadrada (500 × 500 px). Se ve en un círculo. Sin imagen: una bandera.' },
+        meta:    { campo: 'metaImagenUrl',   titulo: 'Casillero de meta',   clase: 'jg-img-cuadrada', ayuda: 'Cuadrada (500 × 500 px). Se ve en un círculo. Sin imagen: una bandera a cuadros.' }
+    },
+
+    tablero: null,   // { config, configurado, casilleros, preguntasEnBanco, estructuraEditable, personajes, edicion, sel, cambios }
+
+    async renderTablero() {
+        const panel = document.getElementById('jgPanel');
+        panel.innerHTML = '<div class="admin-loading"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>';
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero`));
+        } catch (e) {
+            panel.innerHTML = `<div class="jg-vacio">${this.esc(e.message)}</div>`;
+            return;
+        }
+        this.pintarTablero();
+    },
+
+    // Guarda la respuesta del back y arma una copia editable de los casilleros (posición → {tipo, valor}).
+    cargarTablero(datos) {
+        const edicion = {};
+        (datos.casilleros || []).forEach(x => { edicion[x.posicion] = { tipo: x.tipo, valor: x.valor }; });
+        this.tablero = { ...datos, edicion, sel: null, cambios: false };
+    },
+
+    pintarTablero() {
+        const t = this.tablero;
+        const cfg = t.config;
+        const c = this.detalle.campania;
+        const editable = t.estructuraEditable;
+        const archivada = c.estado === 'ARCHIVADA';
+        const dis = editable ? '' : 'disabled';
+        const conteo = {};
+        Object.values(t.edicion).forEach(x => { conteo[x.tipo] = (conteo[x.tipo] || 0) + 1; });
+        const preguntasTablero = conteo.PREGUNTA || 0;
+        const faltanPreguntas = preguntasTablero > t.preguntasEnBanco;
+
+        const repartir = Object.entries(this.TIPOS_CASILLERO).map(([tipo, d]) => {
+            const actual = Object.values(t.edicion).find(x => x.tipo === tipo);
+            return `
+                <div class="jg-rep-fila">
+                    <span class="jg-tipo-chip" style="color:${d.color};background:${d.fondo};"><i class="fas ${d.icono}"></i> ${d.nombre}</span>
+                    <label>Cantidad <input type="number" min="0" max="99" class="admin-input jg-num" id="jgRepCant-${tipo}" value="${conteo[tipo] || 0}" ${dis}></label>
+                    ${d.unidad ? `<label>Valor <input type="number" min="1" max="${tipo === 'AVANZA' || tipo === 'RETROCEDE' ? 20 : 1000}" class="admin-input jg-num" id="jgRepVal-${tipo}" value="${actual ? actual.valor : d.valor}" ${dis}> <small>${d.unidad}</small></label>` : '<span></span>'}
+                </div>`;
+        }).join('');
+
+        document.getElementById('jgPanel').innerHTML = `
+            ${editable ? '' : '<p class="jg-ayuda jg-ayuda-bloque"><i class="fas fa-lock"></i> La campaña ya empezó: casilleros, tiros por día, bonus y casilleros especiales quedan fijos. El estilo, las imágenes, los personajes y los sonidos se pueden cambiar.</p>'}
+            ${t.configurado ? '' : '<p class="jg-aviso jg-aviso-alerta"><i class="fas fa-triangle-exclamation"></i> Primero guardá la configuración del tablero.</p>'}
+            <div class="jg-form">
+                <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
+                    <legend>Reglas</legend>
+                    <div class="jg-fila">
+                        <div class="form-group-admin"><label for="jgTabCasilleros">Casilleros (meta)</label>
+                            <input id="jgTabCasilleros" type="number" min="10" max="100" class="admin-input" value="${Number(cfg.casilleros)}" ${dis}></div>
+                        <div class="form-group-admin"><label for="jgTabTiros">Tiros por día</label>
+                            <input id="jgTabTiros" type="number" min="1" max="50" class="admin-input" value="${Number(cfg.tirosPorDia)}" ${dis}></div>
+                        <div class="form-group-admin"><label for="jgTabBonus">Bonus por llegar a la meta</label>
+                            <input id="jgTabBonus" type="number" min="0" max="10000" class="admin-input" value="${Number(cfg.bonusMeta)}" ${dis}></div>
+                        <div class="form-group-admin"><label for="jgTabSeg">Segundos para responder</label>
+                            <input id="jgTabSeg" type="number" min="5" max="120" class="admin-input" value="${Number(t.segundosPorPregunta)}" ${dis}></div>
+                    </div>
+                    <small class="jg-ayuda">Los segundos son el tiempo para responder cada pregunta de un casillero de pregunta. Se sale del casillero 0 y la meta es el último. El dado va de 1 a 6; si se pasa, queda en la meta. Los tiros que no se usan en el día se pierden. Al llegar a la meta suma el bonus y su partida termina. Gana quien suma más puntos; si empatan, quien llegó a la meta, después quien usó menos tiros y después quien empezó antes.</small>
+                    ${editable ? `<div class="jg-pie-form"><button type="button" class="admin-btn-primary" onclick="adminJuegos.guardarConfigTablero()"><i class="fas fa-save"></i> Guardar reglas</button></div>` : ''}
+                </fieldset>
+
+                <fieldset class="jg-grupo" ${archivada || !t.configurado ? 'disabled' : ''}>
+                    <legend>Casilleros especiales</legend>
+                    <div class="jg-rep">${repartir}</div>
+                    ${editable ? `<div class="jg-barra"><button type="button" class="admin-btn-secondary" onclick="adminJuegos.repartirCasilleros()"><i class="fas fa-shuffle"></i> Repartir al azar</button>
+                        <small class="jg-ayuda">Reemplaza los casilleros especiales actuales. Nunca caen en la salida ni en la meta.</small></div>` : ''}
+                    <div class="jg-aviso ${faltanPreguntas ? 'jg-aviso-alerta' : ''}">
+                        <i class="fas fa-question"></i> ${preguntasTablero
+                            ? `${preguntasTablero} ${preguntasTablero === 1 ? 'casillero' : 'casilleros'} de pregunta, ${Number(t.segundosPorPregunta)} segundos para responder · ${Number(t.preguntasEnBanco)} ${Number(t.preguntasEnBanco) === 1 ? 'pregunta' : 'preguntas'} en el banco.
+                               ${faltanPreguntas ? `Hacen falta al menos ${preguntasTablero}: cargá más en la pestaña "Preguntas" antes de publicar.` : 'Cada jugador recibe preguntas que todavía no vio.'}`
+                            : 'Sin casilleros de pregunta: el tablero se juega solo con los demás casilleros y no hace falta cargar preguntas.'}
+                    </div>
+                    <h4 class="jg-subtitulo">Vista del tablero ${editable ? '<small class="jg-tenue">· tocá un casillero para cambiarlo</small>' : ''}</h4>
+                    <small class="jg-ayuda">Acá los ves todos. En la landing están tapados: cada jugador solo ve el número, y el casillero se da vuelta cuando cae en él.</small>
+                    <div class="jg-tablero-wrap" ${cfg.imagenUrl ? `style="background-image:url('${this.esc(cfg.imagenUrl)}')"` : ''}>
+                        <div class="jg-tablero">${this.casillerosHtml()}</div>
+                    </div>
+                    <div id="jgCasEditor"></div>
+                    ${editable ? `<div class="jg-pie-form">
+                        <button type="button" class="admin-btn-secondary" onclick="adminJuegos.renderTablero()" ${t.cambios ? '' : 'disabled'}>Descartar cambios</button>
+                        <button type="button" class="admin-btn-primary" onclick="adminJuegos.guardarCasilleros()" ${t.cambios ? '' : 'disabled'}><i class="fas fa-save"></i> Guardar casilleros</button></div>` : ''}
+                </fieldset>
+
+                <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
+                    <legend>Estilo de la página</legend>
+                    <p class="jg-ayuda">Cómo se ve todo lo que rodea al tablero. Se puede cambiar en cualquier momento.</p>
+                    <div class="jg-estilo">
+                        <div class="jg-estilo-campos">
+                            <div class="form-group-admin"><label>Tema</label>
+                                <div class="jg-acceso jg-acceso-chico">
+                                    <label class="jg-acceso-opcion"><input type="radio" name="jgTabTema" value="OSCURO" ${cfg.tema !== 'CLARO' ? 'checked' : ''} onchange="adminJuegos.vistaEstilo()">
+                                        <span><strong>Oscuro</strong><small>Texto claro sobre fondo oscuro.</small></span></label>
+                                    <label class="jg-acceso-opcion"><input type="radio" name="jgTabTema" value="CLARO" ${cfg.tema === 'CLARO' ? 'checked' : ''} onchange="adminJuegos.vistaEstilo()">
+                                        <span><strong>Claro</strong><small>Texto oscuro sobre fondo claro.</small></span></label>
+                                </div>
+                            </div>
+                            <div class="jg-fila">
+                                <div class="form-group-admin"><label><input type="checkbox" id="jgTabFondoPropio" ${cfg.fondoColor ? 'checked' : ''} onchange="adminJuegos.vistaEstilo()"> Color de fondo propio</label>
+                                    <div class="jg-color"><input type="color" id="jgTabFondoColor" value="${this.esc(cfg.fondoColor || (cfg.tema === 'CLARO' ? '#f3eee6' : '#0d0c12'))}" oninput="document.getElementById('jgTabFondoPropio').checked=true;adminJuegos.vistaEstilo()"><small class="jg-tenue">Sin marcar: el de Cinemarketer</small></div></div>
+                                <div class="form-group-admin"><label><input type="checkbox" id="jgTabAcentoPropio" ${cfg.acentoColor ? 'checked' : ''} onchange="adminJuegos.vistaEstilo()"> Color de acento propio</label>
+                                    <div class="jg-color"><input type="color" id="jgTabAcentoColor" value="${this.esc(cfg.acentoColor || c.colorAcento || '#e50914')}" oninput="document.getElementById('jgTabAcentoPropio').checked=true;adminJuegos.vistaEstilo()"><small class="jg-tenue">Botón del dado, salida y detalles</small></div></div>
+                            </div>
+                            ${archivada ? '' : '<div class="jg-pie-form"><button type="button" class="admin-btn-primary" onclick="adminJuegos.guardarEstiloTablero()"><i class="fas fa-save"></i> Guardar estilo</button></div>'}
+                        </div>
+                        <div class="jg-estilo-vista" id="jgEstiloVista" aria-hidden="true">
+                            <div class="jg-ev-tablero" ${cfg.imagenUrl ? `style="background-image:url('${this.esc(cfg.imagenUrl)}')"` : ''}>
+                                <span class="jg-ev-cas jg-ev-salida"></span><span class="jg-ev-cas">1</span><span class="jg-ev-cas">2</span><span class="jg-ev-cas">3</span><span class="jg-ev-cas jg-ev-meta"></span>
+                            </div>
+                            <span class="jg-ev-boton">Tirar el dado</span>
+                            <small>Vista previa</small>
+                        </div>
+                    </div>
+                    <h4 class="jg-subtitulo">Imágenes</h4>
+                    <div class="jg-imagenes">${Object.keys(this.IMAGENES_TABLERO).map(k => this.cajaImagenTablero(k, archivada)).join('')}</div>
+                    <small class="jg-ayuda">JPG, PNG o WEBP, hasta 5 MB cada una. Todas son opcionales.</small>
+                </fieldset>
+
+                <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
+                    <legend>Personajes (fichas)</legend>
+                    <p class="jg-ayuda">Cada jugador elige uno antes de su primer tiro y lo usa toda la campaña. Si no cargás ninguno, la ficha es una bolita del color de acento. Si agregás personajes con la campaña en juego, los que ya venían jugando eligen uno antes de su próximo tiro. Un personaje que alguien ya eligió no se puede borrar.</p>
+                    <div class="jg-personajes">
+                        ${(t.personajes || []).map(p => `
+                            <div class="jg-personaje">
+                                <img src="${this.esc(p.imagenUrl)}" alt="">
+                                <strong>${this.esc(p.nombre)}</strong>
+                                <small class="jg-tenue">${Number(p.usos) ? `${Number(p.usos)} ${Number(p.usos) === 1 ? 'jugador lo eligió' : 'jugadores lo eligieron'}` : 'Nadie lo eligió todavía'}</small>
+                                ${archivada || Number(p.usos) ? '' : `<button type="button" class="jg-btn-peligro jg-btn-chico" onclick="adminJuegos.quitarPersonaje(${Number(p.id)})">Borrar</button>`}
+                            </div>`).join('') || '<div class="jg-tenue">Todavía no hay personajes.</div>'}
+                    </div>
+                    ${archivada || (t.personajes || []).length >= 20 ? '' : `
+                    <div class="jg-personaje-nuevo">
+                        <div class="form-group-admin"><label for="jgPjNombre">Nombre</label>
+                            <input id="jgPjNombre" type="text" maxlength="40" class="admin-input" placeholder="Ej: Alan Parrish"></div>
+                        <div class="form-group-admin"><label for="jgPjImagen">Imagen</label>
+                            <input id="jgPjImagen" type="file" accept="image/jpeg,image/png,image/webp" class="admin-input"></div>
+                        <div class="jg-alinear-abajo"><button type="button" class="admin-btn-primary" onclick="adminJuegos.agregarPersonaje()"><i class="fas fa-plus"></i> Agregar</button></div>
+                    </div>
+                    <small class="jg-ayuda">Imagen cuadrada (400 × 400 px), con la cara arriba: se recorta en un círculo. Hasta 20 personajes.</small>`}
+                </fieldset>
+
+                <fieldset class="jg-grupo" ${archivada ? 'disabled' : ''}>
+                    <legend>Sonidos</legend>
+                    <p class="jg-ayuda">Opcionales. Si no subís ninguno, la landing usa sonidos propios. MP3, OGG, WAV o M4A.</p>
+                    <div class="jg-sonidos">${Object.keys(this.SONIDOS).map(k => this.cajaSonido(k, archivada)).join('')}</div>
+                </fieldset>
+            </div>`;
+        if (t.sel != null) this.abrirEditorCasillero(t.sel);
+        this.vistaEstilo();
+    },
+
+    // ---- Estilo de la página ----
+    estiloElegido() {
+        const tema = (document.querySelector('input[name="jgTabTema"]:checked') || {}).value || 'OSCURO';
+        const fondo = document.getElementById('jgTabFondoPropio').checked ? document.getElementById('jgTabFondoColor').value : '';
+        const acento = document.getElementById('jgTabAcentoPropio').checked ? document.getElementById('jgTabAcentoColor').value : '';
+        return { tema, fondoColor: fondo, acentoColor: acento };
+    },
+
+    // La vista previa chiquita: fondo, tema y acento como se verían en la landing.
+    vistaEstilo() {
+        const v = document.getElementById('jgEstiloVista');
+        if (!v) return;
+        const e = this.estiloElegido();
+        const cfg = this.tablero.config;
+        const claro = e.tema === 'CLARO';
+        const fondo = e.fondoColor || (claro ? '#f3eee6' : '#0d0c12');
+        const acento = e.acentoColor || this.detalle.campania.colorAcento || '#e50914';
+        v.classList.toggle('jg-ev-claro', claro);
+        v.style.setProperty('--ev-fondo', fondo);
+        v.style.setProperty('--ev-acento', acento);
+        v.style.backgroundImage = cfg.fondoImagenUrl
+            ? `linear-gradient(color-mix(in srgb, ${fondo} 55%, transparent), color-mix(in srgb, ${fondo} 75%, transparent)), url('${this.esc(cfg.fondoImagenUrl)}')`
+            : 'none';
+        const salida = v.querySelector('.jg-ev-salida');
+        const meta = v.querySelector('.jg-ev-meta');
+        salida.style.backgroundImage = cfg.salidaImagenUrl ? `url('${this.esc(cfg.salidaImagenUrl)}')` : '';
+        meta.style.backgroundImage = cfg.metaImagenUrl ? `url('${this.esc(cfg.metaImagenUrl)}')` : '';
+    },
+
+    async guardarEstiloTablero() {
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero`, { method: 'PUT', body: this.estiloElegido() }));
+            this.aviso('Estilo guardado', 'success');
+            this.pintarTablero();
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+    },
+
+    cajaImagenTablero(cual, archivada) {
+        const def = this.IMAGENES_TABLERO[cual];
+        const url = this.tablero.config[def.campo];
+        return `
+            <div class="jg-img-caja">
+                <div class="jg-img-titulo">${def.titulo}</div>
+                <div class="jg-img-preview ${def.clase} ${cual === 'salida' || cual === 'meta' ? 'jg-img-redonda' : ''}">${url ? `<img src="${this.esc(url)}" alt="">` : '<span><i class="fas fa-image"></i> Sin imagen</span>'}</div>
+                <small class="jg-ayuda">${def.ayuda}</small>
+                ${archivada ? '' : `<div class="jg-img-botones">
+                    <label class="admin-btn-secondary jg-btn-chico jg-subir"><i class="fas fa-upload"></i> ${url ? 'Cambiar' : 'Subir'}
+                        <input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="adminJuegos.subirImagenTablero(this, '${cual}')"></label>
+                    ${url ? `<button type="button" class="jg-btn-peligro jg-btn-chico" onclick="adminJuegos.quitarImagenTablero('${cual}')">Quitar</button>` : ''}
+                </div>`}
+            </div>`;
+    },
+
+    // ---- Personajes ----
+    agregarPersonaje() {
+        const nombre = document.getElementById('jgPjNombre').value.trim();
+        const input = document.getElementById('jgPjImagen');
+        const archivo = input.files && input.files[0];
+        if (!nombre) { this.aviso('Poné el nombre del personaje', 'error'); return; }
+        if (!archivo) { this.aviso('Elegí la imagen del personaje', 'error'); return; }
+        this.subirArchivoTablero('personajes', 'image', archivo, 5, 'Personaje agregado', { nombre });
+    },
+
+    async quitarPersonaje(id) {
+        const p = (this.tablero.personajes || []).find(x => x.id === id);
+        if (!confirm(`¿Borrar el personaje ${p ? p.nombre : ''}?`)) return;
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/personajes/${id}`, { method: 'DELETE' }));
+            this.aviso('Personaje borrado', 'success');
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+        this.pintarTablero();
+    },
+
+    // Los casilleros en zigzag, 10 por fila, como se van a ver en la landing.
+    casillerosHtml() {
+        const t = this.tablero;
+        const meta = Number(t.config.casilleros);
+        const filas = [];
+        for (let desde = 0; desde <= meta; desde += 10) {
+            const fila = [];
+            for (let p = desde; p <= Math.min(meta, desde + 9); p++) fila.push(p);
+            if ((desde / 10) % 2 === 1) fila.reverse();
+            filas.push(fila);
+        }
+        return filas.map(fila => `<div class="jg-tab-fila">${fila.map(p => {
+            const x = t.edicion[p];
+            const d = x ? this.TIPOS_CASILLERO[x.tipo] : null;
+            const especial = p === 0 ? 'Salida' : p === meta ? 'Meta' : null;
+            const estilo = d ? `style="color:${d.color};background:${d.fondo};border-color:${d.color};"` : '';
+            const clickable = t.estructuraEditable && !especial;
+            return `<button type="button" class="jg-cas ${especial ? 'jg-cas-extremo' : ''} ${t.sel === p ? 'jg-cas-sel' : ''}" ${estilo}
+                ${clickable ? `onclick="adminJuegos.abrirEditorCasillero(${p})"` : 'tabindex="-1"'} title="${especial || (d ? d.nombre + (d.unidad ? ' ' + x.valor : '') : 'Casillero común')}">
+                <span class="jg-cas-num">${especial || p}</span>
+                ${d ? `<i class="fas ${d.icono}"></i>${d.unidad ? `<small>${Number(x.valor)}</small>` : ''}` : ''}
+            </button>`;
+        }).join('')}</div>`).join('');
+    },
+
+    abrirEditorCasillero(p) {
+        const t = this.tablero;
+        t.sel = p;
+        document.querySelectorAll('.jg-cas').forEach(b => b.classList.remove('jg-cas-sel'));
+        const x = t.edicion[p] || { tipo: '', valor: '' };
+        const tipo = x.tipo;
+        const d = tipo ? this.TIPOS_CASILLERO[tipo] : null;
+        document.getElementById('jgCasEditor').innerHTML = `
+            <div class="jg-cas-editor">
+                <strong>Casillero ${p}</strong>
+                <select id="jgCasTipo" class="admin-input" onchange="adminJuegos.cambiarTipoCasillero()">
+                    <option value="">Común</option>
+                    ${Object.entries(this.TIPOS_CASILLERO).map(([k, v]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${v.nombre}</option>`).join('')}
+                </select>
+                <label id="jgCasValorFila" ${d && d.unidad ? '' : 'hidden'}>Valor <input id="jgCasValor" type="number" min="1" class="admin-input jg-num" value="${x.valor || (d ? d.valor : '')}"> <small id="jgCasUnidad">${d && d.unidad ? d.unidad : ''}</small></label>
+                <button type="button" class="admin-btn-primary jg-btn-chico" onclick="adminJuegos.aplicarCasillero(${p})">Aplicar</button>
+                <button type="button" class="admin-btn-secondary jg-btn-chico" onclick="adminJuegos.cerrarEditorCasillero()">Cerrar</button>
+            </div>`;
+        const boton = document.querySelector(`.jg-cas[onclick="adminJuegos.abrirEditorCasillero(${p})"]`);
+        if (boton) boton.classList.add('jg-cas-sel');
+    },
+
+    cambiarTipoCasillero() {
+        const tipo = document.getElementById('jgCasTipo').value;
+        const d = tipo ? this.TIPOS_CASILLERO[tipo] : null;
+        document.getElementById('jgCasValorFila').hidden = !(d && d.unidad);
+        document.getElementById('jgCasUnidad').textContent = d && d.unidad ? d.unidad : '';
+        if (d && d.unidad) document.getElementById('jgCasValor').value = d.valor;
+    },
+
+    aplicarCasillero(p) {
+        const t = this.tablero;
+        const tipo = document.getElementById('jgCasTipo').value;
+        if (!tipo) delete t.edicion[p];
+        else {
+            const d = this.TIPOS_CASILLERO[tipo];
+            const valor = d.unidad ? parseInt(document.getElementById('jgCasValor').value, 10) : 0;
+            const max = tipo === 'AVANZA' || tipo === 'RETROCEDE' ? 20 : 1000;
+            if (d.unidad && (isNaN(valor) || valor < 1 || valor > max)) { this.aviso(`El valor va de 1 a ${max}`, 'error'); return; }
+            t.edicion[p] = { tipo, valor };
+        }
+        t.cambios = true;
+        t.sel = null;
+        this.pintarTablero();
+    },
+
+    cerrarEditorCasillero() {
+        this.tablero.sel = null;
+        document.getElementById('jgCasEditor').innerHTML = '';
+        document.querySelectorAll('.jg-cas').forEach(b => b.classList.remove('jg-cas-sel'));
+    },
+
+    async guardarConfigTablero() {
+        const num = id => { const n = parseInt(document.getElementById(id).value, 10); return isNaN(n) ? null : n; };
+        const nuevos = num('jgTabCasilleros');
+        const fuera = Object.keys(this.tablero.edicion).filter(p => Number(p) >= nuevos).length;
+        if (fuera && !confirm(`Con ${nuevos} casilleros, ${fuera} casillero(s) especial(es) quedan fuera del tablero y se borran. ¿Seguir?`)) return;
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero`, {
+                method: 'PUT',
+                body: { casilleros: nuevos, tirosPorDia: num('jgTabTiros'), bonusMeta: num('jgTabBonus'), segundosPorPregunta: num('jgTabSeg') }
+            }));
+            this.detalle.campania.segundosPorPregunta = this.tablero.segundosPorPregunta;
+            this.aviso('Reglas guardadas', 'success');
+            this.pintarTablero();
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+    },
+
+    async repartirCasilleros() {
+        const pedidos = Object.keys(this.TIPOS_CASILLERO).map(tipo => {
+            const cant = parseInt(document.getElementById(`jgRepCant-${tipo}`).value, 10) || 0;
+            const val = document.getElementById(`jgRepVal-${tipo}`);
+            return { tipo, cantidad: cant, valor: val ? parseInt(val.value, 10) : 0 };
+        }).filter(p => p.cantidad > 0);
+        if (!pedidos.length) { this.aviso('Poné al menos un casillero para repartir', 'error'); return; }
+        if (Object.keys(this.tablero.edicion).length && !confirm('Se reemplazan los casilleros especiales actuales por un reparto nuevo al azar. ¿Seguir?')) return;
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/generar`, { method: 'POST', body: { pedidos } }));
+            this.aviso('Casilleros repartidos', 'success');
+            this.pintarTablero();
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+    },
+
+    async guardarCasilleros() {
+        const lista = Object.entries(this.tablero.edicion).map(([p, x]) => ({ posicion: Number(p), tipo: x.tipo, valor: x.valor }));
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/casilleros`, { method: 'PUT', body: lista }));
+            this.aviso('Casilleros guardados', 'success');
+            this.pintarTablero();
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+    },
+
+    // Sube un archivo (imagen o sonido) por multipart y recarga el tablero con la respuesta.
+    async subirArchivoTablero(ruta, campo, archivo, maxMb, texto, extra) {
+        if (archivo.size > maxMb * 1024 * 1024) { this.aviso(`El archivo pesa más de ${maxMb} MB`, 'error'); return; }
+        const datos = new FormData();
+        datos.append(campo, archivo);
+        Object.entries(extra || {}).forEach(([k, v]) => datos.append(k, v));
+        this.aviso('Subiendo...', 'info');
+        try {
+            const res = await fetch(this.url(`/campanias/${this.detalle.campania.id}/tablero/${ruta}`), {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                body: datos
+            });
+            let cuerpo = null;
+            try { cuerpo = await res.json(); } catch (e) { /* sin cuerpo */ }
+            if (!res.ok) throw new Error((cuerpo && (cuerpo.message || cuerpo.error)) || 'No se pudo subir el archivo');
+            this.cargarTablero(cuerpo);
+            this.aviso(texto, 'success');
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+        this.pintarTablero();
+    },
+
+    subirImagenTablero(input, cual) {
+        const archivo = input.files && input.files[0];
+        if (archivo) this.subirArchivoTablero(`imagenes/${cual || 'tablero'}`, 'image', archivo, 5, 'Imagen guardada');
+    },
+
+    async quitarImagenTablero(cual) {
+        const def = this.IMAGENES_TABLERO[cual || 'tablero'];
+        if (!confirm(`¿Quitar: ${def.titulo.toLowerCase()}?`)) return;
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/imagenes/${cual || 'tablero'}`, { method: 'DELETE' }));
+            this.aviso('Imagen quitada', 'success');
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+        this.pintarTablero();
+    },
+
+    cajaSonido(cual, archivada) {
+        const def = this.SONIDOS[cual];
+        const url = this.tablero.config[def.campo];
+        return `
+            <div class="jg-sonido">
+                <div class="jg-img-titulo">${def.titulo}</div>
+                ${url ? `<audio controls preload="none" src="${this.esc(url)}"></audio>` : '<div class="jg-tenue"><i class="fas fa-volume-xmark"></i> Sonido por defecto</div>'}
+                <small class="jg-ayuda">${def.ayuda}</small>
+                ${archivada ? '' : `<div class="jg-img-botones">
+                    <label class="admin-btn-secondary jg-btn-chico jg-subir"><i class="fas fa-upload"></i> ${url ? 'Cambiar' : 'Subir'}
+                        <input type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a" hidden onchange="adminJuegos.subirSonido('${cual}', this)"></label>
+                    ${url ? `<button type="button" class="jg-btn-peligro jg-btn-chico" onclick="adminJuegos.quitarSonido('${cual}')">Quitar</button>` : ''}
+                </div>`}
+            </div>`;
+    },
+
+    subirSonido(cual, input) {
+        const archivo = input.files && input.files[0];
+        if (archivo) this.subirArchivoTablero(`sonidos/${cual}`, 'audio', archivo, cual === 'fondo' ? 8 : 2, 'Sonido guardado');
+    },
+
+    async quitarSonido(cual) {
+        if (!confirm('¿Quitar este sonido? Se va a usar el sonido por defecto.')) return;
+        try {
+            this.cargarTablero(await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/sonidos/${cual}`, { method: 'DELETE' }));
+            this.aviso('Sonido quitado', 'success');
+        } catch (e) {
+            this.aviso(e.message, 'error');
+        }
+        this.pintarTablero();
+    },
+
+    // Todos los tiros de un jugador, para revisar un reclamo.
+    async verHistorial(participanteId) {
+        const fila = (this.ultimoRanking || []).find(f => f.participanteId === participanteId);
+        let modal = document.getElementById('jgModalHistorial');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'jgModalHistorial';
+            modal.className = 'jg-modal-overlay';
+            modal.addEventListener('click', ev => { if (ev.target === modal) modal.classList.remove('abierto'); });
+            document.body.appendChild(modal);
+        }
+        const cuerpo = html => {
+            modal.innerHTML = `
+                <div class="jg-modal jg-modal-ancho" role="dialog" aria-modal="true" aria-labelledby="jgHistTitulo">
+                    <div class="jg-modal-cab"><h3 id="jgHistTitulo">Tiros de ${this.esc(fila ? fila.nombre : 'participante')}</h3>
+                        <button type="button" class="jg-modal-cerrar" aria-label="Cerrar" onclick="adminJuegos.cerrarModal('jgModalHistorial')"><i class="fas fa-times"></i></button></div>
+                    <div class="jg-modal-cuerpo">${html}</div>
+                </div>`;
+        };
+        cuerpo('<div class="admin-loading"><i class="fas fa-spinner fa-spin"></i> Cargando...</div>');
+        modal.classList.add('abierto');
+        let tiros;
+        try {
+            tiros = await this.pedir(`/campanias/${this.detalle.campania.id}/tablero/historial/${participanteId}`);
+        } catch (e) {
+            cuerpo(`<div class="jg-vacio">${this.esc(e.message)}</div>`);
+            return;
+        }
+        if (!tiros.length) { cuerpo('<div class="jg-vacio">Todavía no tiró.</div>'); return; }
+        cuerpo(`<div class="jg-tabla-wrap"><table class="jg-tabla">
+            <thead><tr><th>#</th><th>Cuándo</th><th>Dado</th><th>Movimiento</th><th>Casillero</th><th>Puntos</th></tr></thead>
+            <tbody>${tiros.map(x => {
+                const d = x.tipoCasillero ? this.TIPOS_CASILLERO[x.tipoCasillero] : null;
+                const mov = x.caeEn === x.hasta ? `${x.desde} → ${x.hasta}` : `${x.desde} → ${x.caeEn} → ${x.hasta}`;
+                const casillero = x.meta ? '<strong>Meta</strong>' : d ? `<span class="jg-tipo-chip" style="color:${d.color};background:${d.fondo};"><i class="fas ${d.icono}"></i> ${d.nombre}${d.unidad ? ' ' + Number(x.valorCasillero) : ''}</span>` : 'Común';
+                return `<tr><td>${Number(x.numero)}${x.extra ? ' <span class="jg-tenue">(extra)</span>' : ''}</td><td>${this.fechaHora(x.createdAt)}</td>
+                    <td>${Number(x.dado)}</td><td>${mov}</td><td>${casillero}</td><td>${x.puntos > 0 ? '+' : ''}${Number(x.puntos)}</td></tr>`;
+            }).join('')}</tbody></table></div>`);
+    },
+
+    // ------------------------------------------
     // ESTILOS (propios del módulo)
     // ------------------------------------------
     inyectarEstilos() {
@@ -1528,6 +2090,8 @@ var adminJuegos = window.adminJuegos || {
             .jg-fila { display:flex; gap:12px; flex-wrap:wrap; } .jg-fila > .form-group-admin { flex:1; min-width:180px; }
             .jg-alinear-abajo { display:flex; align-items:flex-end; flex:0 0 auto !important; min-width:0 !important; }
             .jg-ayuda { display:block; color:#6b7280; font-size:0.78rem; margin:4px 0 0; }
+            /* Lo que se oculta según el tipo de juego: el atributo hidden tiene que ganarle a los display de arriba */
+            .jg-form [hidden], .jg-solo-trivia[hidden], .jg-solo-tablero[hidden] { display:none !important; }
             .jg-prefijo { display:flex; align-items:center; gap:6px; } .jg-prefijo span { color:#6b7280; font-size:0.85rem; white-space:nowrap; }
             .jg-color { display:flex; align-items:center; gap:10px; } .jg-color input { width:48px; height:36px; border:none; padding:0; background:none; cursor:pointer; }
             .jg-imagenes { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; margin-bottom:14px; }
@@ -1619,6 +2183,52 @@ var adminJuegos = window.adminJuegos || {
             .jg-btn-chico { padding:5px 10px !important; font-size:0.78rem !important; margin-left:4px; }
             .jg-descalificado td { background:#fff7f7; }
             .jg-candidata input[type=checkbox] { margin-top:4px; width:18px; height:18px; flex-shrink:0; }
+            .jg-tag-tablero { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; background:#cffafe; color:#0e7490; font-size:0.78rem; font-weight:700; }
+            .jg-rep { display:grid; gap:8px; margin-bottom:10px; }
+            .jg-rep-fila { display:grid; grid-template-columns:170px 1fr 1.4fr; gap:12px; align-items:center; }
+            .jg-rep-fila label { display:flex; align-items:center; gap:6px; font-size:0.84rem; color:#374151; }
+            .jg-num { width:84px !important; }
+            .jg-tipo-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:0.8rem; font-weight:700; white-space:nowrap; }
+            .jg-tablero-wrap { border-radius:12px; padding:12px; background:#1f2937 center/cover no-repeat; overflow-x:auto; }
+            .jg-tablero { display:grid; gap:6px; min-width:560px; }
+            .jg-tab-fila { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; }
+            .jg-cas { aspect-ratio:1; border:2px solid rgba(255,255,255,0.7); border-radius:10px; background:rgba(255,255,255,0.88); color:#374151; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-family:inherit; cursor:pointer; padding:2px; }
+            .jg-cas:disabled, .jg-cas[tabindex="-1"] { cursor:default; }
+            .jg-cas-num { font-size:0.7rem; font-weight:800; opacity:0.8; }
+            .jg-cas i { font-size:0.95rem; } .jg-cas small { font-size:0.68rem; font-weight:800; }
+            .jg-cas-extremo { background:#111827; color:#fff; border-color:#facc15; }
+            .jg-cas-extremo .jg-cas-num { font-size:0.72rem; opacity:1; }
+            .jg-cas-sel { outline:3px solid #e50914; outline-offset:1px; }
+            .jg-cas-editor { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border:1px solid #e5e7eb; border-radius:10px; background:#fafafa; }
+            .jg-cas-editor select { width:auto !important; }
+            .jg-cas-editor label { display:flex; align-items:center; gap:6px; font-size:0.84rem; }
+            .jg-acceso-chico .jg-acceso-opcion { padding:8px 10px; }
+            .jg-estilo { display:grid; grid-template-columns:minmax(0, 1fr) 260px; gap:18px; align-items:start; margin-bottom:8px; }
+            @media (max-width: 760px) { .jg-estilo { grid-template-columns:1fr; } }
+            .jg-estilo-campos { display:flex; flex-direction:column; gap:8px; }
+            .jg-estilo-campos label input[type="checkbox"] { margin-right:4px; accent-color:#e50914; }
+            .jg-estilo-vista { --ev-fondo:#0d0c12; --ev-acento:#e50914; border-radius:14px; padding:14px; background-color:var(--ev-fondo); background-size:cover; background-position:center; display:flex; flex-direction:column; align-items:center; gap:10px; color:#f4f2f8; border:1px solid #e5e7eb; }
+            .jg-estilo-vista small { font-size:0.7rem; opacity:0.7; }
+            .jg-ev-tablero { width:100%; padding:16px 10px; border-radius:10px; background:rgba(23,21,31,0.6) center / cover; display:flex; align-items:center; justify-content:center; gap:6px; }
+            .jg-ev-cas { width:30px; height:30px; border-radius:9px; background:linear-gradient(160deg, #2e2a3a, #1a1722); border:2px solid rgba(255,255,255,0.24); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.8rem; color:#f4f2f8; }
+            .jg-ev-salida, .jg-ev-meta { width:38px; height:38px; border-radius:50%; border:2px solid #fff; background-size:cover; background-position:center; }
+            .jg-ev-salida { background-color:var(--ev-acento); }
+            .jg-ev-meta { background-color:#f5c542; }
+            .jg-ev-boton { background:var(--ev-acento); color:#fff; border-radius:999px; padding:6px 16px; font-weight:800; font-size:0.82rem; }
+            .jg-ev-claro { color:#1d1a26; }
+            .jg-ev-claro .jg-ev-tablero { background-color:rgba(255,255,255,0.55); }
+            .jg-ev-claro .jg-ev-cas:not(.jg-ev-salida):not(.jg-ev-meta) { background:linear-gradient(160deg, #fff, #ebe6f1); color:#1d1a26; border-color:rgba(30,24,40,0.2); }
+            .jg-img-redonda { border-radius:50% !important; max-width:120px; }
+            .jg-personajes { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:10px; margin-bottom:12px; }
+            .jg-personaje { border:1px solid #e5e7eb; border-radius:12px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+            .jg-personaje img { width:72px; height:72px; border-radius:50%; object-fit:cover; object-position:top; background:#f3f4f6; }
+            .jg-personaje small { font-size:0.72rem; }
+            .jg-personaje-nuevo { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+            .jg-personaje-nuevo > .form-group-admin { flex:1; min-width:180px; margin-bottom:0; }
+            .jg-sonidos { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+            .jg-sonido { border:1px solid #e5e7eb; border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
+            .jg-sonido audio { width:100%; height:36px; }
+            @media (max-width: 640px) { .jg-rep-fila { grid-template-columns:1fr; gap:4px; } }
             @media (max-width: 640px) { .jg-detalle-cab { align-items:flex-start; } .jg-pregunta img { width:44px; height:58px; } }
         `;
         document.head.appendChild(s);

@@ -23,7 +23,9 @@
         partida: null,
         timerPregunta: null,
         respondiendo: false,
-        pestania: null    // pestaña elegida en el celular (ranking / premio / como)
+        pestania: null,   // pestaña elegida en el celular (ranking / premio / como)
+        tablero: null,    // campañas de tablero: configuración, casilleros y "yo" (GET .../tablero)
+        tirando: false
     };
 
     // ------------------------------------------
@@ -103,7 +105,7 @@
         return fecha(iso).toLocaleString('es-AR', {
             timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: 'numeric',
             month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-        }).replace(',', ' a las') + ' h';
+        }).replace(/,?\s*(\d{1,2}:\d{2})$/, ' a las $1').replace(',', '') + ' h';
     }
 
     function fechaCorta(iso) {
@@ -195,6 +197,7 @@
         // Sin registro con un token que ya no sirve: se olvida y vuelve a pedir los datos.
         if (sinRegistro() && p && !landing.yo) olvidarParticipante();
         estado.desfaseMs = fecha(landing.ahora).getTime() - Date.now();
+        if (esTablero()) await cargarTablero();
         aplicarAcento(landing.campania.colorAcento);
         document.title = `${landing.campania.nombre} — Cinemarketer`;
         renderCuenta();
@@ -258,11 +261,11 @@
                     </button>
                     <section class="act-tarjeta act-como" data-panel="como">
                         ${enJuego ? `<h2>Cómo se juega</h2>
-                        <ol class="act-pasos">
+                        ${esTablero() ? pasosTablero(c) : `<ol class="act-pasos">
                             <li><span>1</span><div><strong>Una tanda por día</strong><p>${c.preguntasPorDia} preguntas nuevas cada día, ${c.segundosPorPregunta} segundos para cada una.</p></div></li>
                             <li><span>2</span><div><strong>Sumá todos los días</strong><p>El ranking acumula tus aciertos. Si empatás, gana quien respondió más rápido.</p></div></li>
                             <li><span>3</span><div><strong>${esClasificacion(c) ? 'Clasificá al sorteo final' : 'Ganá el premio'}</strong><p>El ranking cierra el ${esc(fechaLarga(c.cierre))}.</p></div></li>
-                        </ol>` : ''}
+                        </ol>`}` : ''}
                         <button type="button" class="act-bases ${enJuego ? '' : 'sola'}" data-accion="bases">
                             <i class="fas fa-file-lines"></i> Bases y condiciones <i class="fas fa-chevron-right act-bases-flecha"></i>
                         </button>
@@ -451,6 +454,7 @@
             if (yo.descalificado) {
                 return '<p class="act-accion-titulo">Tu participación en esta actividad fue anulada.</p><p class="act-tenue">Si creés que es un error, escribinos a soporte.</p>';
             }
+            if (esTablero()) return accionTablero(L);
             if (yo.hoy === 'TERMINADO') {
                 return `
                     <p class="act-accion-titulo">Hoy hiciste ${yo.hoyAciertos} de ${c.preguntasPorDia}</p>
@@ -502,7 +506,7 @@
         return `
             <div class="act-mis-datos">
                 <div><strong>${yo.posicion}°</strong><small>tu puesto</small></div>
-                <div><strong>${yo.aciertos}</strong><small>aciertos</small></div>
+                <div><strong>${yo.aciertos}</strong><small>${esTablero() ? 'puntos' : 'aciertos'}</small></div>
                 <div><strong>${yo.diasJugados}</strong><small>${yo.diasJugados === 1 ? 'día jugado' : 'días jugados'}</small></div>
             </div>`;
     }
@@ -558,7 +562,7 @@
                 <span class="act-puesto ${f.posicion <= 3 ? 'act-podio-' + f.posicion : ''}">${f.posicion}</span>
                 ${avatar(f.nombre, f.avatar)}
                 <span class="act-rank-nombre">${esc(f.nombre)}${f.soyYo && f.nombre !== 'Vos' ? ' <small>(vos)</small>' : ''}</span>
-                <span class="act-rank-dato"><strong>${f.aciertos}</strong><small>${tiempo(f.tiempoMs)}</small></span>
+                <span class="act-rank-dato"><strong>${f.aciertos}</strong><small>${esTablero() ? `${f.tiempoMs} ${f.tiempoMs === 1 ? 'tiro' : 'tiros'}` : tiempo(f.tiempoMs)}</small></span>
             </li>`;
         let mio = '';
         if (yo && yo.posicion && !estoyEnTop) {
@@ -571,7 +575,7 @@
                     <span class="act-tenue">${L.participantes} ${L.participantes === 1 ? 'participante' : 'participantes'}</span>
                 </div>
                 ${L.ranking.length
-                    ? `<div class="act-rank-titulos"><span>Puesto</span><span>Aciertos · tiempo</span></div>
+                    ? `<div class="act-rank-titulos"><span>Puesto</span><span>${esTablero() ? 'Puntos · tiros' : 'Aciertos · tiempo'}</span></div>
                        <ol class="act-rank-lista">${L.ranking.map(fila).join('')}</ol>${mio}`
                     : `<p class="act-vacio">${L.campania.estado === 'PROGRAMADA' ? 'El ranking arranca con la primera tanda.' : 'Todavía nadie jugó. ¡Podés ser el primer puesto!'}</p>`}
             </section>`;
@@ -619,6 +623,16 @@
     // ------------------------------------------
     async function jugar() {
         abrirJuego('<div class="act-juego-centro"><i class="fas fa-spinner fa-spin"></i></div>');
+        if (esTablero()) {
+            await cargarTablero();
+            if (!estado.tablero || !estado.tablero.yo) {
+                if (sinRegistro()) { olvidarParticipante(); salirDelJuegoSinPreguntar(); abrirAnotarse(); return; }
+                mostrarErrorJuego('No pudimos cargar el tablero. Probá de nuevo.');
+                return;
+            }
+            abrirTablero();
+            return;
+        }
         try {
             const partida = await pedir(rutaJuego('iniciar'), { method: 'POST', sinToken: sinRegistro() });
             mostrarPartida(partida);
@@ -638,6 +652,8 @@
 
     function cerrarJuego() {
         clearInterval(estado.timerPregunta);
+        sonido.pararFondo();
+        quitarEstiloTablero();
         $('actJuego').hidden = true;
         $('actJuego').innerHTML = '';
         document.body.classList.remove('act-sin-scroll');
@@ -766,6 +782,723 @@
     }
 
     // ------------------------------------------
+    // Juego de tablero (campañas de tipo TABLERO)
+    // El dado lo tira el servidor: acá solo se anima lo que devuelve.
+    // Endpoints: GET /public/juegos/{slug}/tablero, POST .../tablero/tirar, .../tablero/responder y .../tablero/personaje
+    // ------------------------------------------
+    const esTablero = () => !!(estado.landing && estado.landing.campania.tipoJuego === 'TABLERO');
+    const espera = ms => new Promise(r => setTimeout(r, ms));
+
+    const CASILLEROS = {
+        SUMA:          { icono: 'fa-plus',     clase: 'suma',      nombre: 'Suma puntos' },
+        RESTA:         { icono: 'fa-minus',    clase: 'resta',     nombre: 'Resta puntos' },
+        AVANZA:        { icono: 'fa-forward',  clase: 'avanza',    nombre: 'Avanza' },
+        RETROCEDE:     { icono: 'fa-backward', clase: 'retrocede', nombre: 'Retrocede' },
+        PREGUNTA:      { icono: 'fa-question', clase: 'pregunta',  nombre: 'Pregunta' },
+        TIRA_DE_NUEVO: { icono: 'fa-dice',     clase: 'extra',     nombre: 'Tirá de nuevo' }
+    };
+
+    async function cargarTablero() {
+        const p = participante();
+        const ruta = `/public/juegos/${encodeURIComponent(slug)}/tablero${sinRegistro() && p ? `?t=${encodeURIComponent(p.token)}` : ''}`;
+        try {
+            estado.tablero = await pedir(ruta, { sinToken: sinRegistro() });
+        } catch (e) {
+            if ((e.status === 401 || e.status === 403) && token()) {
+                try { estado.tablero = await pedir(ruta, { sinToken: true }); return; } catch (e2) { /* sigue abajo */ }
+            }
+            estado.tablero = null;
+        }
+    }
+
+    function pasosTablero(c) {
+        const T = estado.tablero;
+        const tiros = T ? T.tirosPorDia : null;
+        const conPreguntas = !T || T.conPreguntas !== false;
+        return `<ol class="act-pasos">
+            <li><span>1</span><div><strong>Tirá el dado</strong><p>${tiros ? `Tenés ${tiros} ${tiros === 1 ? 'tiro' : 'tiros'} por día.` : 'Cada día tenés tiros nuevos.'} Los que no usás ese día se pierden.</p></div></li>
+            <li><span>2</span><div><strong>Descubrí los casilleros</strong><p>Están tapados y se dan vuelta cuando caés: pueden sumar o restar puntos, adelantarte o atrasarte${conPreguntas ? `, darte otro tiro o hacerte una pregunta de ${c.segundosPorPregunta} segundos` : ' o darte otro tiro'}.</p></div></li>
+            <li><span>3</span><div><strong>Llegá a la meta</strong><p>${T && T.bonusMeta ? `Llegar suma ${T.bonusMeta} puntos extra. ` : ''}Gana quien sume más puntos al ${esc(fechaLarga(c.cierre))}.</p></div></li>
+        </ol>`;
+    }
+
+    // El botón principal de la landing en un tablero activo.
+    function accionTablero(L) {
+        const c = L.campania;
+        const T = estado.tablero;
+        const mio = T && T.yo;
+        if (mio && mio.meta) {
+            return `
+                <p class="act-accion-titulo">¡Llegaste a la meta! 🏁</p>
+                <p class="act-tenue">Terminaste tu partida con ${mio.puntos} puntos. El ranking cierra en</p>${cuenta(c.cierre)}
+                <button type="button" class="act-btn act-btn-secundario" data-accion="compartir" data-puntos="${mio.puntos}"><i class="fas fa-share-nodes"></i> Desafiar a alguien</button>
+                ${misDatos(L.yo)}`;
+        }
+        const quedan = mio ? mio.tirosRestantesHoy + mio.tirosExtra : (T ? T.tirosPorDia : 0);
+        if (mio && quedan === 0 && !mio.preguntaPendiente) {
+            return `
+                <p class="act-accion-titulo">Hoy usaste tus ${T.tirosPorDia} ${T.tirosPorDia === 1 ? 'tiro' : 'tiros'}</p>
+                ${L.proximaTanda
+                    ? `<p class="act-tenue">Mañana tenés tiros nuevos en</p>${cuenta(L.proximaTanda)}`
+                    : `<p class="act-tenue">Era el último día. El ranking cierra en</p>${cuenta(c.cierre)}`}
+                <button type="button" class="act-btn act-btn-secundario" data-accion="compartir" data-puntos="${mio.puntos}"><i class="fas fa-share-nodes"></i> Desafiar a alguien</button>
+                ${misDatos(L.yo)}`;
+        }
+        return `
+            ${misDatos(L.yo)}
+            <button type="button" class="act-btn act-btn-grande" data-accion="jugar">
+                <i class="fas fa-dice"></i> ${mio && mio.posicion > 0 ? 'Seguir jugando' : 'Tirar el dado'}
+            </button>
+            <p class="act-tenue">${T ? `${quedan} ${quedan === 1 ? 'tiro' : 'tiros'} para hoy · ` : ''}${T && T.conPreguntas === false ? 'casilleros especiales' : `casilleros especiales y preguntas de ${c.segundosPorPregunta} segundos`}</p>`;
+    }
+
+    // ---- Sonido: los que se subieron en el admin, o unos propios hechos con Web Audio ----
+    const sonido = {
+        ctx: null, fondo: null, timerFondo: null, sonando: false,
+        mudo: (() => { try { return localStorage.getItem('cmJuegoMudo') === '1'; } catch (e) { return false; } })(),
+        url(cual) {
+            const T = estado.tablero;
+            if (!T) return null;
+            return { acierto: T.sonidoAciertoUrl, error: T.sonidoErrorUrl, fondo: T.sonidoFondoUrl }[cual] || null;
+        },
+        audio() {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!this.ctx && AC) this.ctx = new AC();
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            return this.ctx;
+        },
+        tono(freq, dur, tipo, vol, demora) {
+            const ctx = this.audio();
+            if (!ctx) return;
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            const t = ctx.currentTime + (demora || 0);
+            o.type = tipo || 'sine';
+            o.frequency.value = freq;
+            g.gain.setValueAtTime(vol || 0.12, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            o.connect(g).connect(ctx.destination);
+            o.start(t);
+            o.stop(t + dur + 0.05);
+        },
+        efecto(cual) {
+            if (this.mudo) return;
+            const url = this.url(cual);
+            if (url) { const a = new Audio(url); a.volume = 0.85; a.play().catch(() => {}); return; }
+            if (cual === 'acierto') { this.tono(660, 0.12, 'triangle'); this.tono(880, 0.16, 'triangle', 0.12, 0.1); this.tono(1320, 0.28, 'triangle', 0.1, 0.2); }
+            else if (cual === 'error') { this.tono(240, 0.2, 'sawtooth', 0.06); this.tono(170, 0.32, 'sawtooth', 0.06, 0.16); }
+            else if (cual === 'dado') { for (let i = 0; i < 6; i++) this.tono(320 + Math.random() * 420, 0.04, 'square', 0.03, i * 0.08); }
+            else if (cual === 'paso') { this.tono(540, 0.06, 'sine', 0.05); }
+            else if (cual === 'carta') { this.tono(880, 0.05, 'triangle', 0.05); this.tono(1180, 0.09, 'triangle', 0.05, 0.07); }
+        },
+        iniciarFondo() {
+            if (this.mudo || this.sonando) return;
+            this.sonando = true;
+            const url = this.url('fondo');
+            if (url) {
+                this.fondo = new Audio(url);
+                this.fondo.loop = true;
+                this.fondo.volume = 0.35;
+                this.fondo.play().catch(() => { this.sonando = false; });
+                return;
+            }
+            // Música propia: un arpegio suave y bajito.
+            const notas = [262, 330, 392, 523, 392, 330, 294, 349, 440, 587, 440, 349];
+            let i = 0;
+            this.timerFondo = setInterval(() => { this.tono(notas[i++ % notas.length], 0.6, 'sine', 0.025); }, 420);
+        },
+        pararFondo() {
+            this.sonando = false;
+            if (this.fondo) { this.fondo.pause(); this.fondo = null; }
+            clearInterval(this.timerFondo);
+            this.timerFondo = null;
+        }
+    };
+
+    function alternarSonido(boton) {
+        sonido.mudo = !sonido.mudo;
+        try { localStorage.setItem('cmJuegoMudo', sonido.mudo ? '1' : '0'); } catch (e) { /* nada */ }
+        if (sonido.mudo) sonido.pararFondo(); else sonido.iniciarFondo();
+        boton.setAttribute('aria-pressed', sonido.mudo ? 'true' : 'false');
+        boton.setAttribute('aria-label', sonido.mudo ? 'Activar el sonido' : 'Silenciar el sonido');
+        boton.innerHTML = `<i class="fas ${sonido.mudo ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>`;
+    }
+
+    // ---- Pantalla del tablero ----
+    // El tablero es un camino que serpentea de abajo (salida) hacia arriba (meta).
+    // Los casilleros están tapados: solo se ve el número hasta que el jugador cae
+    // en uno; ahí se da vuelta y queda destapado para él.
+    function abrirTablero() {
+        const T = estado.tablero;
+        const c = estado.landing.campania;
+        estado.partida = { tablero: true, estado: 'EN_CURSO', pregunta: null, eligiendo: false };
+        estado.tirando = false;
+        abrirJuego(`
+            <div class="act-juego-cab">
+                <button type="button" class="act-juego-cerrar" data-accion="salir" aria-label="Salir"><i class="fas fa-times"></i></button>
+                <span class="act-juego-titulo">${esc(c.nombre)}</span>
+                <button type="button" class="act-juego-cerrar" data-accion="mudo" aria-pressed="${sonido.mudo}" aria-label="${sonido.mudo ? 'Activar el sonido' : 'Silenciar el sonido'}"><i class="fas ${sonido.mudo ? 'fa-volume-xmark' : 'fa-volume-high'}"></i></button>
+            </div>
+            <div class="act-tb">
+                <div class="act-tb-datos" id="actTbDatos"></div>
+                <div class="act-tb-zona" id="actTbZona">
+                    <div class="act-tb-tablero ${T.imagenUrl ? 'act-tb-con-imagen' : ''}" id="actTbTablero" ${T.imagenUrl ? `style="background-image:url('${cssUrl(T.imagenUrl)}')"` : ''}>
+                        <svg class="act-tb-camino" id="actTbCamino" aria-hidden="true"></svg>
+                        ${casillerosTablero(T)}
+                        <span class="act-tb-ficha" id="actTbFicha" aria-hidden="true">${fichaTablero(T)}</span>
+                    </div>
+                </div>
+                <div class="act-tb-panel">
+                    <div class="act-tb-mensaje" id="actTbMensaje" role="status" aria-live="polite"></div>
+                    <div class="act-tb-control" id="actTbControl"></div>
+                </div>
+            </div>
+            <div class="act-tb-overlay" id="actTbPregunta" hidden></div>`);
+        aplicarEstiloTablero(T);
+        pintarDatosTablero();
+        estado.fichaEn = T.yo.posicion;
+        distribuirTablero();
+        observarTablero();
+        pintarControlTablero();
+        sonido.iniciarFondo();
+        if (T.yo.preguntaPendiente) mostrarPreguntaTablero(T.yo.preguntaPendiente);
+        else if (faltaPersonaje()) mostrarElegirPersonaje();
+    }
+
+    // ---- Estilo de la campaña: tema, colores y fondo de la página ----
+    const cssUrl = u => String(u).replace(/["'\\()\s]/g, encodeURIComponent);
+
+    // Texto blanco o casi negro según lo claro que sea el color de fondo.
+    function textoSobre(hex) {
+        const n = parseInt(String(hex).slice(1), 16);
+        if (Number.isNaN(n)) return '#ffffff';
+        const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+        return l > 0.45 ? '#14121a' : '#ffffff';
+    }
+
+    function aplicarEstiloTablero(T) {
+        const j = $('actJuego');
+        j.classList.add('act-juego-tb');
+        j.classList.toggle('act-tema-claro', T.tema === 'CLARO');
+        if (T.fondoColor) j.style.setProperty('--fondo', T.fondoColor);
+        if (T.acentoColor) {
+            j.style.setProperty('--acento', T.acentoColor);
+            j.style.setProperty('--sobre-acento', textoSobre(T.acentoColor));
+        }
+        if (T.fondoImagenUrl) j.style.setProperty('--tb-fondo-img', `url("${cssUrl(T.fondoImagenUrl)}")`);
+    }
+
+    function quitarEstiloTablero() {
+        const j = $('actJuego');
+        j.classList.remove('act-juego-tb', 'act-tema-claro');
+        ['--fondo', '--acento', '--sobre-acento', '--tb-fondo-img'].forEach(v => j.style.removeProperty(v));
+        if (estado.obsTablero) { estado.obsTablero.disconnect(); estado.obsTablero = null; }
+    }
+
+    // ---- Casilleros ----
+    function casillerosTablero(T) {
+        const meta = T.casilleros;
+        const especiales = {};
+        (T.especiales || []).forEach(x => { especiales[x.posicion] = x; });
+        const vistos = new Set(T.descubiertos || []);
+        let html = '';
+        for (let p = 0; p <= meta; p++) {
+            if (p === 0 || p === meta) {
+                const salida = p === 0;
+                const img = salida ? T.salidaImagenUrl : T.metaImagenUrl;
+                html += `<div class="act-tb-cas act-tb-extremo act-tb-${salida ? 'salida' : 'meta'}" id="actTb-${p}" title="${salida ? 'Salida' : 'Meta'}">
+                    <span class="act-tb-extremo-disco">${img ? `<img src="${esc(img)}" alt="">` : `<i class="fas ${salida ? 'fa-flag' : 'fa-flag-checkered'}"></i>`}</span>
+                    <span class="act-tb-extremo-txt">${salida ? 'Salida' : 'Meta'}</span>
+                </div>`;
+                continue;
+            }
+            const destapado = vistos.has(p);
+            const x = especiales[p];
+            html += `<div class="act-tb-cas ${destapado ? 'act-tb-dest' : ''}" id="actTb-${p}" title="${esc(tituloCasillero(p, destapado, x))}">
+                <div class="act-tb-giro">
+                    <span class="act-tb-frente">${p}</span>
+                    ${dorsoCasillero(p, destapado ? (x || null) : undefined)}
+                </div>
+            </div>`;
+        }
+        return html;
+    }
+
+    // x: el especial; null = destapado y común; undefined = todavía tapado.
+    function dorsoCasillero(p, x) {
+        if (x === undefined) return '<span class="act-tb-dorso"></span>';
+        const d = x ? CASILLEROS[x.tipo] : null;
+        if (!d) return `<span class="act-tb-dorso act-tb-comun"><small>${p}</small><i class="act-tb-punto"></i></span>`;
+        return `<span class="act-tb-dorso act-tb-${d.clase}"><small>${p}</small><i class="fas ${d.icono}"></i>${x.tipo !== 'TIRA_DE_NUEVO' ? `<b>${x.valor}</b>` : ''}</span>`;
+    }
+
+    function tituloCasillero(p, destapado, x) {
+        if (!destapado) return `Casillero ${p}`;
+        const d = x ? CASILLEROS[x.tipo] : null;
+        return d ? `Casillero ${p}: ${d.nombre}${x.tipo !== 'TIRA_DE_NUEVO' ? ' ' + x.valor : ''}` : `Casillero ${p}: común`;
+    }
+
+    // Da vuelta un casillero cuando el jugador cae en él.
+    async function destapar(p, tipo, valor) {
+        const T = estado.tablero;
+        const cas = $(`actTb-${p}`);
+        if (!cas || p === 0 || p === T.casilleros) return;
+        const x = tipo ? { posicion: p, tipo, valor } : null;
+        if (!cas.classList.contains('act-tb-dest')) {
+            cas.querySelector('.act-tb-dorso').outerHTML = dorsoCasillero(p, x);
+            cas.title = tituloCasillero(p, true, x);
+            void cas.offsetWidth; // que el navegador vea el estado tapado antes de girar
+            cas.classList.add('act-tb-dest');
+            sonido.efecto('carta');
+            T.descubiertos = [...new Set([...(T.descubiertos || []), p])];
+            if (x) T.especiales = [...(T.especiales || []).filter(e => e.posicion !== p), x];
+        }
+        cas.classList.remove('act-tb-revela');
+        void cas.offsetWidth;
+        cas.classList.add('act-tb-revela');
+        await espera(650);
+    }
+
+    // ---- Personaje (ficha) ----
+    function personajeMio() {
+        const T = estado.tablero;
+        return T && T.yo && T.yo.personajeId ? (T.personajes || []).find(p => p.id === T.yo.personajeId) || null : null;
+    }
+
+    function fichaTablero() {
+        const p = personajeMio();
+        return p
+            ? `<span class="act-tb-ficha-cuerpo act-tb-ficha-pj"><img src="${esc(p.imagenUrl)}" alt=""></span>`
+            : '<span class="act-tb-ficha-cuerpo act-tb-ficha-bola"></span>';
+    }
+
+    const faltaPersonaje = () => {
+        const T = estado.tablero;
+        return !!(T && (T.personajes || []).length && T.yo && !T.yo.personajeId && !T.yo.meta);
+    };
+
+    function mostrarElegirPersonaje() {
+        const T = estado.tablero;
+        const caja = $('actTbPregunta');
+        estado.partida.eligiendo = true;
+        estado.personajeElegido = null;
+        caja.innerHTML = `
+            <div class="act-juego-cuerpo act-tb-elegir">
+                <h2 class="act-tb-elegir-titulo">Elegí tu personaje</h2>
+                <p class="act-tenue">Con él vas a recorrer el tablero. Una vez que lo elegís, no se puede cambiar.</p>
+                <div class="act-tb-personajes" role="radiogroup" aria-label="Personajes">
+                    ${T.personajes.map(p => `
+                        <button type="button" class="act-tb-personaje" role="radio" aria-checked="false" data-accion="personaje-ver" data-id="${p.id}">
+                            <span class="act-tb-personaje-img"><img src="${esc(p.imagenUrl)}" alt=""></span>
+                            <span class="act-tb-personaje-nombre">${esc(p.nombre)}</span>
+                        </button>`).join('')}
+                </div>
+                <button type="button" class="act-btn act-btn-grande" id="actTbElegir" data-accion="personaje-elegir" disabled>Tocá un personaje</button>
+                <p class="act-tb-elegir-error" id="actTbElegirError" role="alert"></p>
+            </div>`;
+        caja.hidden = false;
+    }
+
+    function verPersonaje(boton) {
+        const T = estado.tablero;
+        const p = (T.personajes || []).find(x => String(x.id) === boton.dataset.id);
+        if (!p) return;
+        estado.personajeElegido = p.id;
+        document.querySelectorAll('.act-tb-personaje').forEach(b => b.setAttribute('aria-checked', b === boton ? 'true' : 'false'));
+        const elegir = $('actTbElegir');
+        elegir.disabled = false;
+        elegir.textContent = `Jugar con ${p.nombre}`;
+        sonido.efecto('paso');
+    }
+
+    async function elegirPersonaje() {
+        const id = estado.personajeElegido;
+        const boton = $('actTbElegir');
+        if (!id || !boton || boton.disabled) return;
+        boton.disabled = true;
+        $('actTbElegirError').textContent = '';
+        try {
+            estado.tablero.yo = await pedir(rutaJuego('tablero/personaje'), { method: 'POST', sinToken: sinRegistro(), body: { personajeId: id } });
+        } catch (e) {
+            if (e.status === 409) { await cargarTablero(); if (estado.tablero && estado.tablero.yo) { abrirTablero(); return; } }
+            $('actTbElegirError').textContent = e.message;
+            boton.disabled = false;
+            return;
+        }
+        estado.partida.eligiendo = false;
+        $('actTbPregunta').hidden = true;
+        $('actTbPregunta').innerHTML = '';
+        $('actTbFicha').innerHTML = fichaTablero();
+        ponerFicha(estado.fichaEn, false);
+        sonido.efecto('paso');   // un toque suave: el sonido de acierto queda solo para las preguntas
+    }
+
+    // ---- Cómo se dibuja el camino ----
+    // Filas rectas (con una ondulación suave) unidas por curvas en los costados.
+    // Se prueba con distinta cantidad de filas y se queda la que deja los casilleros
+    // más grandes para el espacio disponible: así el tablero entra entero, sin scroll.
+    function planTablero(N, A, B) {
+        let mejor = null;
+        for (let filas = 2; filas <= 16; filas++) {
+            // Con menos de 3 casilleros por fila el camino se vuelve un zigzag.
+            if (N / filas < 3) break;
+            const plan = planConFilas(N, A, B, filas);
+            if (plan && (!mejor || plan.cas > mejor.cas)) mejor = plan;
+        }
+        return mejor;
+    }
+
+    function planConFilas(N, A, B, filas) {
+        let cas = Math.min(A, B) / 8;
+        let linea = null, largo = 0, g = 0;
+        for (let vuelta = 0; vuelta < 4; vuelta++) {
+            const bordeX = cas * 0.72 + 6;
+            const bordeArriba = cas * 0.95 + 6;   // la meta es más grande y lleva su cartel
+            const bordeAbajo = cas * 0.95 + 6;
+            g = (B - bordeArriba - bordeAbajo) / (filas - 1);
+            const radio = g / 2;
+            const x0 = bordeX + radio, x1 = A - bordeX - radio;
+            if (g <= 0 || x1 - x0 < g) return null;
+            const amp = g * 0.16;
+            linea = [];
+            for (let f = 0; f < filas; f++) {
+                const y = B - bordeAbajo - f * g;
+                const derecha = f % 2 === 0;
+                const pasos = 48;
+                for (let k = 0; k <= pasos; k++) {
+                    const u = k / pasos;
+                    const x = derecha ? x0 + u * (x1 - x0) : x1 - u * (x1 - x0);
+                    const uu = (x - x0) / (x1 - x0);
+                    linea.push({ x, y: y - amp * Math.sin(2 * Math.PI * uu) * Math.sin(Math.PI * uu) });
+                }
+                if (f < filas - 1) {
+                    const cx = derecha ? x1 : x0, cy = y - radio;
+                    for (let k = 1; k < 24; k++) {
+                        const a = Math.PI / 2 - (k / 24) * Math.PI; // de abajo hacia arriba
+                        linea.push({ x: cx + (derecha ? 1 : -1) * radio * Math.cos(a), y: cy + radio * Math.sin(a) });
+                    }
+                }
+            }
+            largo = 0;
+            for (let k = 1; k < linea.length; k++) largo += Math.hypot(linea[k].x - linea[k - 1].x, linea[k].y - linea[k - 1].y);
+            cas = Math.min((largo / N) * 0.74, g * 0.7);
+        }
+        // Repartir los N+1 casilleros a distancias iguales sobre el camino.
+        const puntos = [];
+        const paso = largo / N;
+        let acumulado = 0, k = 1;
+        puntos.push({ ...linea[0] });
+        for (let p = 1; p < N; p++) {
+            const objetivo = p * paso;
+            while (k < linea.length) {
+                const tramo = Math.hypot(linea[k].x - linea[k - 1].x, linea[k].y - linea[k - 1].y);
+                if (acumulado + tramo >= objetivo) {
+                    const t = tramo ? (objetivo - acumulado) / tramo : 0;
+                    puntos.push({ x: linea[k - 1].x + t * (linea[k].x - linea[k - 1].x), y: linea[k - 1].y + t * (linea[k].y - linea[k - 1].y) });
+                    break;
+                }
+                acumulado += tramo;
+                k++;
+            }
+        }
+        puntos.push({ ...linea[linea.length - 1] });
+        // En las curvas los casilleros quedan más juntos: que ninguno pise a otro.
+        let minimo = Infinity;
+        for (let i = 1; i < N; i++) {
+            for (let j = i + 1; j < N; j++) {
+                minimo = Math.min(minimo, Math.max(Math.abs(puntos[i].x - puntos[j].x), Math.abs(puntos[i].y - puntos[j].y)));
+            }
+        }
+        cas = Math.min(cas, minimo * 0.94, 92);
+        return { cas: Math.floor(cas), puntos, linea, ancho: A, alto: B, filas, entreFilas: g };
+    }
+
+    function distribuirTablero() {
+        const T = estado.tablero;
+        const zona = $('actTbZona');
+        const tablero = $('actTbTablero');
+        if (!T || !zona || !tablero) return;
+        // Que no quede ni demasiado apaisado ni demasiado alto.
+        let A = zona.clientWidth, B = zona.clientHeight;
+        if (A < 120 || B < 120) return;
+        if (A / B > 1.9) A = Math.floor(B * 1.9);
+        if (B / A > 1.75) B = Math.floor(A * 1.75);
+        // Si no entra (pocos casilleros en una pantalla muy alta), se achica el alto.
+        let plan = planTablero(T.casilleros, A, B);
+        while (!plan && B > A * 0.5) { B = Math.floor(B * 0.88); plan = planTablero(T.casilleros, A, B); }
+        if (!plan) return;
+        estado.planTablero = plan;
+        tablero.style.width = A + 'px';
+        tablero.style.height = B + 'px';
+        tablero.style.setProperty('--cas', plan.cas + 'px');
+        plan.puntos.forEach((pt, p) => {
+            const cas = $(`actTb-${p}`);
+            if (cas) { cas.style.left = pt.x + 'px'; cas.style.top = pt.y + 'px'; }
+        });
+        // El camino y las flechitas que marcan hacia dónde se avanza.
+        const d = plan.linea.map((pt, i) => `${i ? 'L' : 'M'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+        let flechas = '';
+        const s = Math.max(0.55, plan.cas / 34);
+        for (let p = 0; p < plan.puntos.length - 1; p++) {
+            const a = plan.puntos[p], b = plan.puntos[p + 1];
+            const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+            flechas += `<path class="act-tb-flecha" style="animation-delay:${(p * 0.06).toFixed(2)}s" d="M-3 -4.5 L2.5 0 L-3 4.5" transform="translate(${((a.x + b.x) / 2).toFixed(1)} ${((a.y + b.y) / 2).toFixed(1)}) rotate(${ang.toFixed(0)}) scale(${s.toFixed(2)})"/>`;
+        }
+        const ruta = Math.min(plan.cas * 1.18, plan.entreFilas * 0.8);
+        const svg = $('actTbCamino');
+        svg.setAttribute('viewBox', `0 0 ${A} ${B}`);
+        svg.innerHTML = `
+            <path class="act-tb-ruta-borde" d="${d}" style="stroke-width:${ruta.toFixed(1)}px"/>
+            <path class="act-tb-ruta" d="${d}" style="stroke-width:${(ruta * 0.86).toFixed(1)}px"/>
+            ${flechas}`;
+        ponerFicha(estado.fichaEn || 0, false);
+    }
+
+    function observarTablero() {
+        if (estado.obsTablero) estado.obsTablero.disconnect();
+        if (!window.ResizeObserver) { window.addEventListener('resize', distribuirTablero); return; }
+        let pendiente = false;
+        estado.obsTablero = new ResizeObserver(() => {
+            if (pendiente) return;
+            pendiente = true;
+            requestAnimationFrame(() => { pendiente = false; distribuirTablero(); });
+        });
+        estado.obsTablero.observe($('actTbZona'));
+    }
+
+    function ponerFicha(p, conSonido) {
+        estado.fichaEn = p;
+        document.querySelectorAll('.act-tb-actual').forEach(f => f.classList.remove('act-tb-actual'));
+        const cas = $(`actTb-${p}`);
+        const ficha = $('actTbFicha');
+        if (!cas || !ficha) return;
+        cas.classList.add('act-tb-actual');
+        ficha.style.left = cas.style.left;
+        ficha.style.top = cas.style.top;
+        if (conSonido) {
+            ficha.classList.remove('act-tb-salta');
+            void ficha.offsetWidth;
+            ficha.classList.add('act-tb-salta');
+            sonido.efecto('paso');
+        }
+    }
+
+    async function mover(desde, hasta) {
+        if (desde === hasta) return;
+        const paso = hasta > desde ? 1 : -1;
+        for (let p = desde + paso; ; p += paso) {
+            ponerFicha(p, true);
+            await espera(230);
+            if (p === hasta) break;
+        }
+    }
+
+    function pintarDatosTablero() {
+        const T = estado.tablero;
+        const yo = T.yo;
+        const extra = yo.tirosExtra ? ` <small>+${yo.tirosExtra} extra</small>` : '';
+        $('actTbDatos').innerHTML = `
+            <div><strong>${yo.puntos}</strong><small>puntos</small></div>
+            <div><strong>${yo.posicion}<span>/${T.casilleros}</span></strong><small>casillero</small></div>
+            <div><strong>${yo.meta ? '—' : yo.tirosRestantesHoy}${yo.meta ? '' : extra}</strong><small>tiros hoy</small></div>
+            <div><strong>${yo.posicionRanking ? yo.posicionRanking + '°' : '—'}</strong><small>en el ranking</small></div>`;
+    }
+
+    function caraDado(n) {
+        const puntos = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[n] || [];
+        return Array.from({ length: 9 }, (_, i) => `<i class="${puntos.includes(i + 1) ? 'on' : ''}"></i>`).join('');
+    }
+
+    function pintarControlTablero(ultimoDado) {
+        const T = estado.tablero;
+        const yo = T.yo;
+        const L = estado.landing;
+        const control = $('actTbControl');
+        if (yo.meta) {
+            control.innerHTML = `
+                <p class="act-accion-titulo">¡Llegaste a la meta! 🏁</p>
+                <p class="act-tenue">Terminaste con ${yo.puntos} puntos. El ranking cierra el ${esc(fechaLarga(L.campania.cierre))}.</p>
+                <div class="act-resultado-botones">
+                    <button type="button" class="act-btn" data-accion="compartir" data-puntos="${yo.puntos}"><i class="fas fa-share-nodes"></i> Desafiar a alguien</button>
+                    <button type="button" class="act-btn act-btn-secundario" data-accion="salir">Ver el ranking</button>
+                </div>`;
+            return;
+        }
+        const quedan = yo.tirosRestantesHoy + yo.tirosExtra;
+        if (quedan === 0) {
+            control.innerHTML = `
+                <p class="act-accion-titulo">Usaste tus tiros de hoy</p>
+                ${L.proximaTanda ? `<p class="act-tenue">Mañana tenés tiros nuevos en</p>${cuenta(L.proximaTanda)}` : '<p class="act-tenue">Era el último día de la campaña.</p>'}
+                <div class="act-resultado-botones">
+                    <button type="button" class="act-btn" data-accion="compartir" data-puntos="${yo.puntos}"><i class="fas fa-share-nodes"></i> Desafiar a alguien</button>
+                    <button type="button" class="act-btn act-btn-secundario" data-accion="salir">Ver el ranking</button>
+                </div>`;
+            control.querySelectorAll('[data-cuenta]').forEach(el => iniciarCuenta(el));
+            return;
+        }
+        control.innerHTML = `
+            <button type="button" class="act-tb-dado" data-accion="tirar" aria-label="Tirar el dado">
+                <span class="act-tb-cara" id="actTbCara">${caraDado(ultimoDado || 6)}</span>
+                <span class="act-tb-dado-texto">Tirar el dado</span>
+            </button>
+            <p class="act-tenue">${yo.tirosExtra ? `Tenés un tiro extra${yo.tirosRestantesHoy ? ` y ${yo.tirosRestantesHoy} ${yo.tirosRestantesHoy === 1 ? 'tiro' : 'tiros'} más hoy` : ''}` : `Te ${quedan === 1 ? 'queda 1 tiro' : `quedan ${quedan} tiros`} hoy`}</p>`;
+    }
+
+    function mensajeTablero(html, tipo) {
+        const m = $('actTbMensaje');
+        if (!m) return;
+        m.className = `act-tb-mensaje ${tipo ? 'act-tb-msg-' + tipo : ''}`;
+        m.innerHTML = html;
+    }
+
+    async function tirarDado() {
+        if (estado.tirando || (estado.partida && (estado.partida.pregunta || estado.partida.eligiendo))) return;
+        if (faltaPersonaje()) { mostrarElegirPersonaje(); return; }
+        estado.tirando = true;
+        const boton = document.querySelector('.act-tb-dado');
+        if (boton) boton.disabled = true;
+        sonido.iniciarFondo();
+        sonido.efecto('dado');
+        mensajeTablero('');
+        const cara = $('actTbCara');
+        if (cara) cara.parentElement.classList.add('act-tb-girando');
+        const giro = setInterval(() => { if (cara) cara.innerHTML = caraDado(1 + Math.floor(Math.random() * 6)); }, 80);
+        const minimo = espera(750);
+        let r;
+        try {
+            r = await pedir(rutaJuego('tablero/tirar'), { method: 'POST', sinToken: sinRegistro() });
+            await minimo;
+        } catch (e) {
+            clearInterval(giro);
+            estado.tirando = false;
+            if (e.status === 401 && sinRegistro()) { olvidarParticipante(); salirDelJuegoSinPreguntar(); abrirAnotarse(); return; }
+            if (e.status === 401) { cerrarJuego(); irA('login.html'); return; }
+            await cargarTablero();
+            if (estado.tablero && estado.tablero.yo) { abrirTablero(); mensajeTablero(esc(e.message), 'mal'); }
+            else mostrarErrorJuego(e.message);
+            return;
+        }
+        clearInterval(giro);
+        if (cara) { cara.innerHTML = caraDado(r.dado); cara.parentElement.classList.remove('act-tb-girando'); }
+        mensajeTablero(`Sacaste <strong>${r.dado}</strong>`);
+        await espera(250);
+        await mover(r.desde, r.caeEn);
+        // El casillero se da vuelta y muestra qué tenía.
+        if (r.caeEn !== estado.tablero.casilleros) await destapar(r.caeEn, r.tipoCasillero, r.valorCasillero);
+
+        // El efecto del casillero donde cayó.
+        const v = r.valorCasillero;
+        let tono = null;
+        if (r.meta) {
+            mensajeTablero(`🏁 ¡Llegaste a la meta! <strong>+${r.puntosTiro} puntos</strong>`, 'bien'); tono = 'acierto';
+        } else switch (r.tipoCasillero) {
+            case 'SUMA': mensajeTablero(`<i class="fas fa-plus"></i> <strong>+${r.puntosTiro} puntos</strong>`, 'bien'); tono = 'acierto'; break;
+            case 'RESTA': mensajeTablero(r.puntosTiro < 0 ? `<i class="fas fa-minus"></i> <strong>${r.puntosTiro} puntos</strong>` : 'Casillero que resta, pero no tenías puntos para perder', 'mal'); tono = 'error'; break;
+            case 'AVANZA': mensajeTablero(`<i class="fas fa-forward"></i> ¡Avanzás <strong>${v}</strong> casilleros!`, 'bien'); tono = 'acierto'; break;
+            case 'RETROCEDE': mensajeTablero(`<i class="fas fa-backward"></i> Retrocedés <strong>${v}</strong> casilleros`, 'mal'); tono = 'error'; break;
+            case 'TIRA_DE_NUEVO': mensajeTablero('<i class="fas fa-dice"></i> ¡Tirá de nuevo! Ganaste un tiro extra', 'bien'); tono = 'acierto'; break;
+            case 'PREGUNTA': mensajeTablero(r.pregunta ? `<i class="fas fa-question"></i> ¡Pregunta! Si acertás sumás <strong>${v}</strong> puntos` : 'Casillero de pregunta', 'info'); break;
+            default: break;
+        }
+        if (tono) sonido.efecto(tono);
+        if (r.hasta !== r.caeEn) { await espera(550); await mover(r.caeEn, r.hasta); }
+        if (r.meta && r.hasta !== r.caeEn) { mensajeTablero(`🏁 ¡Llegaste a la meta! <strong>+${r.puntosTiro} puntos</strong>`, 'bien'); }
+
+        estado.tablero.yo = r.yo;
+        pintarDatosTablero();
+        estado.tirando = false;
+        if (r.pregunta) {
+            await espera(900);
+            mostrarPreguntaTablero(r.pregunta);
+        } else {
+            pintarControlTablero(r.dado);
+        }
+    }
+
+    function mostrarPreguntaTablero(p) {
+        clearInterval(estado.timerPregunta);
+        estado.respondiendo = false;
+        estado.partida.pregunta = p;
+        const caja = $('actTbPregunta');
+        const T = estado.tablero;
+        const casillero = (T.especiales || []).find(x => x.posicion === T.yo.posicion && x.tipo === 'PREGUNTA');
+        caja.hidden = false;
+        caja.innerHTML = `
+            <div class="act-juego-cuerpo">
+                <p class="act-resultado-sup act-tb-preg-titulo"><i class="fas fa-question"></i> Pregunta del casillero${casillero ? ` · +${casillero.valor} puntos si acertás` : ''}</p>
+                <div class="act-reloj" aria-hidden="true"><span id="actRelojBarra"></span></div>
+                <div class="act-reloj-num" id="actRelojNum" aria-live="off">${Math.ceil(p.restanteMs / 1000)}</div>
+                ${p.imagenUrl ? `<img class="act-pregunta-img" src="${esc(p.imagenUrl)}" alt="">` : ''}
+                <h2 class="act-pregunta">${esc(p.texto)}</h2>
+                <div class="act-opciones ${p.opciones.length > 2 ? 'act-opciones-4' : ''}">
+                    ${p.opciones.map(o => `<button type="button" class="act-opcion" data-opcion="${o.indice}">${esc(o.texto)}</button>`).join('')}
+                </div>
+                <div class="act-feedback" id="actFeedback" role="status"></div>
+            </div>`;
+        const total = p.segundos * 1000;
+        const fin = Date.now() + p.restanteMs;
+        const barra = $('actRelojBarra');
+        const num = $('actRelojNum');
+        const pintar = () => {
+            const falta = Math.max(0, fin - Date.now());
+            barra.style.width = (falta / total * 100) + '%';
+            barra.classList.toggle('act-reloj-urgente', falta < 4000);
+            num.textContent = Math.ceil(falta / 1000);
+            if (falta <= 0) {
+                clearInterval(estado.timerPregunta);
+                responderTablero(p.id, null);
+            }
+        };
+        pintar();
+        estado.timerPregunta = setInterval(pintar, 100);
+    }
+
+    async function responderTablero(preguntaId, opcion) {
+        if (estado.respondiendo) return;
+        estado.respondiendo = true;
+        clearInterval(estado.timerPregunta);
+        document.querySelectorAll('.act-opcion').forEach(b => { b.disabled = true; });
+        const elegido = opcion == null ? null : document.querySelector(`.act-opcion[data-opcion="${opcion}"]`);
+        if (elegido) elegido.classList.add('act-elegida');
+        let r;
+        try {
+            r = await pedir(rutaJuego('tablero/responder'), { method: 'POST', sinToken: sinRegistro(), body: { preguntaId, opcion } });
+        } catch (e) {
+            // Respondida desde otra pestaña, o ya vencida: se retoma desde el servidor.
+            await cargarTablero();
+            if (estado.tablero && estado.tablero.yo) { abrirTablero(); mensajeTablero(esc(e.message), 'mal'); }
+            else mostrarErrorJuego(e.message);
+            return;
+        }
+        const fb = $('actFeedback');
+        if (r.fueraDeTiempo || opcion == null) {
+            fb.innerHTML = '<i class="fas fa-hourglass-end"></i> Se acabó el tiempo';
+            fb.className = 'act-feedback act-mal';
+            sonido.efecto('error');
+        } else if (r.correcta) {
+            elegido && elegido.classList.add('act-bien');
+            fb.innerHTML = `<i class="fas fa-check"></i> ¡Bien! +${r.puntosGanados} puntos`;
+            fb.className = 'act-feedback act-bien-txt';
+            sonido.efecto('acierto');
+        } else {
+            elegido && elegido.classList.add('act-mal-btn');
+            fb.innerHTML = '<i class="fas fa-xmark"></i> No era esa';
+            fb.className = 'act-feedback act-mal';
+            sonido.efecto('error');
+        }
+        await espera(1300);
+        $('actTbPregunta').hidden = true;
+        $('actTbPregunta').innerHTML = '';
+        estado.partida.pregunta = null;
+        estado.respondiendo = false;
+        estado.tablero.yo = r.yo;
+        mensajeTablero(r.correcta ? `<i class="fas fa-check"></i> Pregunta acertada: <strong>+${r.puntosGanados} puntos</strong>` : 'La pregunta no sumó', r.correcta ? 'bien' : 'mal');
+        pintarDatosTablero();
+        pintarControlTablero();
+    }
+
+    // ------------------------------------------
     // Compartir y reclamar
     // ------------------------------------------
     async function compartir(boton) {
@@ -773,7 +1506,10 @@
         // La misma dirección en la que se está viendo la página (sin redirecciones de por medio).
         const url = `${location.origin}${location.pathname}?c=${encodeURIComponent(c.slug)}`;
         const aciertos = boton && boton.dataset.aciertos;
-        const texto = aciertos != null
+        const puntos = boton && boton.dataset.puntos;
+        const texto = puntos != null
+            ? `Llevo ${puntos} puntos en "${c.nombre}" 🎲 ¿Me superás?`
+            : aciertos != null
             ? `Hice ${aciertos}/${boton.dataset.total} en "${c.nombre}" 🎬 ¿Me superás?`
             : `Estoy jugando "${c.nombre}" en Cinemarketer 🎬 ¿Te animás?`;
         if (navigator.share) {
@@ -823,7 +1559,8 @@
 
         const opcion = ev.target.closest('.act-opcion');
         if (opcion && !opcion.disabled && estado.partida && estado.partida.pregunta) {
-            responder(estado.partida.pregunta.id, Number(opcion.dataset.opcion));
+            if (estado.partida.tablero) responderTablero(estado.partida.pregunta.id, Number(opcion.dataset.opcion));
+            else responder(estado.partida.pregunta.id, Number(opcion.dataset.opcion));
             return;
         }
 
@@ -831,6 +1568,10 @@
         if (!accion) return;
         switch (accion.dataset.accion) {
             case 'jugar': jugar(); break;
+            case 'tirar': tirarDado(); break;
+            case 'mudo': alternarSonido(accion); break;
+            case 'personaje-ver': verPersonaje(accion); break;
+            case 'personaje-elegir': elegirPersonaje(); break;
             case 'compartir': compartir(accion); break;
             case 'reclamar': reclamar(accion); break;
             case 'salir': salirDelJuego(); break;
@@ -853,6 +1594,15 @@
     }
 
     function salirDelJuego() {
+        if (estado.partida && estado.partida.tablero) {
+            const conPregunta = estado.partida.pregunta && !estado.respondiendo;
+            if (conPregunta && !confirm('Si salís, el reloj de esta pregunta sigue corriendo y, si no respondés a tiempo, no suma. ¿Salir?')) return;
+            if (estado.tirando) return; // que termine el movimiento
+            cerrarJuego();
+            estado.partida = null;
+            cargar();
+            return;
+        }
         const enPregunta = estado.partida && estado.partida.estado === 'EN_CURSO' && !estado.respondiendo;
         if (enPregunta && !confirm('Si salís, el reloj de esta pregunta sigue corriendo. Podés volver hoy y seguir desde donde quedaste. ¿Salir?')) return;
         cerrarJuego();
@@ -1179,6 +1929,12 @@
 
     document.addEventListener('keydown', ev => {
         if (ev.key === 'Escape' && $('actModal') && !$('actModal').hidden) { cerrarModal(); return; }
+        if (!$('actJuego').hidden && estado.partida && estado.partida.tablero && !estado.partida.pregunta
+            && !estado.partida.eligiendo && (ev.key === ' ' || ev.key === 'Enter') && !ev.target.closest('button, a, input, textarea')) {
+            const dado = document.querySelector('.act-tb-dado:not(:disabled)');
+            if (dado) { ev.preventDefault(); dado.click(); }
+            return;
+        }
         if ($('actJuego').hidden || !estado.partida || !estado.partida.pregunta) return;
         const n = Number(ev.key);
         const botones = document.querySelectorAll('.act-opcion');
