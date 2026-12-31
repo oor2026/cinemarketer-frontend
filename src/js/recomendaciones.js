@@ -14,6 +14,44 @@ let _recQueryActual = '';
 let _recCargando = false;
 
 // -----------------------------------------------
+// PANEL EN 2 PASOS: 1) a quién  2) por qué (opcional)
+// -----------------------------------------------
+window._recIrAPaso = function(n) {
+    const paso1 = document.getElementById('recPaso1');
+    const paso2 = document.getElementById('recPaso2');
+    if (!paso1 || !paso2) return;
+
+    if (n === 2) {
+        // "Para: Ana, Luis y 2 más"
+        const nombres = Array.from(window._recSeleccionadosNombres.values());
+        const texto = nombres.length <= 2
+            ? nombres.join(' y ')
+            : `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más`;
+        document.getElementById('recParaQuien').textContent = texto;
+    }
+
+    paso1.style.display = n === 1 ? '' : 'none';
+    paso2.style.display = n === 2 ? '' : 'none';
+    document.getElementById('recPuntoPaso1').classList.toggle('activo', n === 1);
+    document.getElementById('recPuntoPaso2').classList.toggle('activo', n === 2);
+    document.getElementById('recPasoTexto').textContent = `Paso ${n} de 2`;
+};
+
+window.recSiguientePaso = function() {
+    if (window._recSeleccionados.size === 0) return;   // hace falta al menos un destinatario
+    window._recIrAPaso(2);
+};
+
+// Banner del panel: la imagen horizontal (backdrop) de la película o serie; si no hay, el póster recortado.
+window._recPintarBanner = function(data) {
+    const banner = document.getElementById('recBanner');
+    if (!banner) return;
+    const ruta = data && (data.backdrop_path ? `w780${data.backdrop_path}` : (data.poster_path ? `w500${data.poster_path}` : ''));
+    banner.style.backgroundImage = ruta ? `url("https://image.tmdb.org/t/p/${ruta}")` : '';
+    banner.classList.toggle('es-poster', !!ruta && !data.backdrop_path);   // el póster es vertical: se recorta desde arriba
+};
+
+// -----------------------------------------------
 // ABRIR PANEL
 // -----------------------------------------------
 window.abrirPanelRecomendar = async function(movieId, event) {
@@ -48,11 +86,7 @@ window.abrirPanelRecomendar = async function(movieId, event) {
             const data = await res.json();
             window._recMovieTitulo = data.title || data.titulo || 'Película';
             document.getElementById('recTituloFilm').textContent = window._recMovieTitulo;
-            const img = document.getElementById('recPosterImg');
-            if (data.poster_path) {
-                img.src = `https://image.tmdb.org/t/p/w92${data.poster_path}`;
-                img.style.display = 'block';
-            }
+            window._recPintarBanner(data);
         }
     } catch(e) {}
 
@@ -77,10 +111,14 @@ window.cerrarPanelRecomendar = function() {
     _recPaginaActual = 0;
     _recQueryActual = '';
     _recCargando = false;
+    window._recIrAPaso(1);          // la próxima vez que se abra, arranca en el paso 1
+    _actualizarBotonEnviar();       // y con "Siguiente" apagado (ya no hay nadie seleccionado)
+    window._recPintarBanner(null);  // sin imagen ni título de la película anterior mientras carga la próxima
+    document.getElementById('recTituloFilm').textContent = 'Cargando...';
 };
 
 // -----------------------------------------------
-// CARGAR USUARIOS INICIALES (seguidos → sugeridos)
+// CARGAR USUARIOS INICIALES(seguidos → sugeridos)
 // -----------------------------------------------
 async function _cargarUsuarios(movieId) {
     const lista = document.getElementById('recListaUsuarios');
@@ -321,14 +359,14 @@ function _actualizarSeleccionados() {
 // HABILITAR/DESHABILITAR BOTÓN ENVIAR
 // -----------------------------------------------
 function _actualizarBotonEnviar() {
-    const btn = document.getElementById('btnEnviarRecomendacion');
-    if (window._recSeleccionados.size > 0) {
-        btn.style.opacity = '1';
-        btn.style.cursor = 'pointer';
-    } else {
-        btn.style.opacity = '0.5';
-        btn.style.cursor = 'not-allowed';
-    }
+    const hayDestinatarios = window._recSeleccionados.size > 0;
+    // "Recomendar" (paso 2) y "Siguiente" (paso 1) se habilitan con el mismo criterio: al menos un destinatario.
+    ['btnEnviarRecomendacion', 'btnRecSiguiente'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.style.opacity = hayDestinatarios ? '1' : '0.5';
+        btn.style.cursor = hayDestinatarios ? 'pointer' : 'not-allowed';
+    });
 }
 
 // -----------------------------------------------

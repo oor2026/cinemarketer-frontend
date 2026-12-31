@@ -1615,67 +1615,90 @@
     </div>
 
     <!-- ============================================== -->
-    <!-- PANEL RECOMENDAR PELÍCULA                      -->
+    <!-- PANEL RECOMENDAR PELÍCULA / SERIE (2 pasos)    -->
     <!-- ============================================== -->
     <div id="panelRecomendar" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:999999; align-items:center; justify-content:center; padding:1rem;">
         <div style="background:white; border-radius:16px; padding:1.5rem; max-width:480px; width:100%; position:relative; max-height:90vh; overflow-y:auto;" onclick="event.stopPropagation()">
 
-            <button onclick="window.cerrarPanelRecomendar()" style="position:absolute;top:1rem;right:1rem;background:none;border:none;font-size:1.5rem;cursor:pointer;color:#666;">×</button>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:1.25rem;">
-                <div id="recPosterMini" style="width:36px;height:52px;background:#1a3a6b;border-radius:4px;flex-shrink:0;overflow:hidden;">
-                    <img id="recPosterImg" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:none;">
+            <!-- Banner horizontal: imagen de la película o serie con el título encima -->
+            <div class="rec-banner" id="recBanner">
+                <button type="button" class="rec-cerrar" onclick="window.cerrarPanelRecomendar()" aria-label="Cerrar">×</button>
+                <img id="recPosterImg" src="" alt="" style="display:none;">
+                <div class="rec-banner-rotulo">Recomendando</div>
+                <div class="rec-banner-titulo" id="recTituloFilm">Cargando...</div>
+            </div>
+
+            <!-- Indicador de pasos -->
+            <div class="rec-pasos">
+                <span class="rec-paso-punto activo" id="recPuntoPaso1"></span>
+                <span class="rec-paso-punto" id="recPuntoPaso2"></span>
+                <span class="rec-paso-texto" id="recPasoTexto">Paso 1 de 2</span>
+            </div>
+
+            <!-- PASO 1: a quién -->
+            <div id="recPaso1" class="rec-paso">
+                <div style="font-size:15px;font-weight:600;color:#1b1d24;margin-bottom:8px;">¿A quién se la recomendás?</div>
+                <input type="text" id="recBuscadorUsuario" placeholder="Buscar usuario..." onkeyup="window.filtrarUsuariosRec(this.value)"
+                       style="width:100%;box-sizing:border-box;padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;margin-bottom:10px;font-family:inherit;">
+
+                <div id="recListaUsuarios" style="display:flex;flex-direction:column;gap:2px;min-height:40px;max-height:280px;overflow-y:auto;margin-bottom:14px;border:1px solid #eee;border-radius:10px;padding:4px;">
+                    <div style="font-size:12px;color:#999;padding:8px 4px;">Cargando usuarios...</div>
                 </div>
-                <div>
-                    <div style="font-size:11px;color:#999;">Recomendando</div>
-                    <div id="recTituloFilm" style="font-size:14px;font-weight:600;color:#333;">Cargando...</div>
+
+                <div id="recSeleccionadosRow" style="display:none;margin-bottom:14px;">
+                    <div style="font-size:12px;color:#1a3a6b;font-weight:500;margin-bottom:6px;">Seleccionados:</div>
+                    <div id="recSeleccionadosTags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                </div>
+
+                <div style="display:flex;gap:0.75rem;justify-content:flex-end;">
+                    <button onclick="window.cerrarPanelRecomendar()"
+                            style="padding:0.65rem 1.25rem;border:1.5px solid #ddd;background:none;border-radius:8px;color:#666;cursor:pointer;font-size:0.9rem;">
+                        Cancelar
+                    </button>
+                    <button id="btnRecSiguiente" onclick="window.recSiguientePaso()" style="padding:0.65rem 1.25rem;background:#e50914;border:none;border-radius:8px;color:white;font-weight:600;cursor:pointer;font-size:0.9rem;opacity:0.5;cursor:not-allowed;">
+                        Siguiente <i class="fas fa-arrow-right"></i>
+                    </button>
                 </div>
             </div>
 
-            <div style="font-size:13px;font-weight:500;color:#333;margin-bottom:6px;">¿A quién se la recomendás?</div>
-            <input type="text" id="recBuscadorUsuario" placeholder="Buscar usuario..." onkeyup="window.filtrarUsuariosRec(this.value)"
-                   style="width:100%;box-sizing:border-box;padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;margin-bottom:10px;font-family:inherit;">
+            <!-- PASO 2: por qué (opcional) -->
+            <div id="recPaso2" class="rec-paso" style="display:none;">
+                <div class="rec-para">
+                    <span><i class="fas fa-user-friends"></i> Para: <strong id="recParaQuien"></strong></span>
+                    <button type="button" class="rec-para-cambiar" onclick="window._recIrAPaso(1)">Cambiar</button>
+                </div>
 
-            <div id="recListaUsuarios" style="display:flex;flex-direction:column;gap:2px;min-height:40px;max-height:260px;overflow-y:auto;margin-bottom:14px;border:1px solid #eee;border-radius:10px;padding:4px;">
-                <div style="font-size:12px;color:#999;padding:8px 4px;">Cargando usuarios...</div>
-            </div>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+                    <span style="font-size:15px;font-weight:600;color:#1b1d24;">¿Por qué se la recomendás?</span>
+                    <span style="font-size:10px;padding:2px 8px;border-radius:99px;background:#f5f5f5;color:#999;border:1px solid #e0e0e0;">opcional</span>
+                </div>
+                <div id="recContextos" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:1.25rem;max-height:240px;overflow-y:auto;padding:0.5rem;border:1px solid #eee;border-radius:8px;">
+                    <div data-ctx="Te va a encantar" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te va a encantar</div>
+                    <div data-ctx="Llorás con esta" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Llorás con esta</div>
+                    <div data-ctx="Te hace pensar" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te hace pensar</div>
+                    <div data-ctx="Para ver de noche solo" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver de noche solo</div>
+                    <div data-ctx="No es para todos pero vos sí" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">No es para todos pero vos sí</div>
+                    <div data-ctx="Cambia cómo ves el mundo" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Cambia cómo ves el mundo</div>
+                    <div data-ctx="Para ver en familia" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver en familia</div>
+                    <div data-ctx="Un clásico que hay que ver" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Un clásico que hay que ver</div>
+                    <div data-ctx="Para ver con tu pareja" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver con tu pareja</div>
+                    <div data-ctx="Te deja pensando días" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te deja pensando días</div>
+                    <div data-ctx="Entretenida y sin pretensiones" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Entretenida y sin pretensiones</div>
+                    <div data-ctx="Para reírse a carcajadas" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para reírse a carcajadas</div>
+                    <div data-ctx="Imperdible del género" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Imperdible del género</div>
+                    <div data-ctx="Perfecta para maratón" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Perfecta para maratón</div>
+                    <div data-ctx="Sorprende de principio a fin" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Sorprende de principio a fin</div>
+                </div>
 
-            <div id="recSeleccionadosRow" style="display:none;margin-bottom:14px;">
-                <div style="font-size:12px;color:#1a3a6b;font-weight:500;margin-bottom:6px;">Seleccionados:</div>
-                <div id="recSeleccionadosTags" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-            </div>
-
-            <hr style="border:none;border-top:1px solid #f0f0f0;margin:0 0 14px;">
-
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-                <span style="font-size:13px;font-weight:500;color:#333;">Contexto</span>
-                <span style="font-size:10px;padding:2px 8px;border-radius:99px;background:#f5f5f5;color:#999;border:1px solid #e0e0e0;">opcional</span>
-            </div>
-            <div id="recContextos" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:1.25rem;max-height:140px;overflow-y:auto;padding:0.5rem;border:1px solid #eee;border-radius:8px;">
-                <div data-ctx="Te va a encantar" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te va a encantar</div>
-                <div data-ctx="Llorás con esta" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Llorás con esta</div>
-                <div data-ctx="Te hace pensar" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te hace pensar</div>
-                <div data-ctx="Para ver de noche solo" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver de noche solo</div>
-                <div data-ctx="No es para todos pero vos sí" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">No es para todos pero vos sí</div>
-                <div data-ctx="Cambia cómo ves el mundo" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Cambia cómo ves el mundo</div>
-                <div data-ctx="Para ver en familia" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver en familia</div>
-                <div data-ctx="Un clásico que hay que ver" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Un clásico que hay que ver</div>
-                <div data-ctx="Para ver con tu pareja" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para ver con tu pareja</div>
-                <div data-ctx="Te deja pensando días" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Te deja pensando días</div>
-                <div data-ctx="Entretenida y sin pretensiones" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Entretenida y sin pretensiones</div>
-                <div data-ctx="Para reírse a carcajadas" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Para reírse a carcajadas</div>
-                <div data-ctx="Imperdible del género" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Imperdible del género</div>
-                <div data-ctx="Perfecta para maratón" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Perfecta para maratón</div>
-                <div data-ctx="Sorprende de principio a fin" class="rec-ctx-chip" onclick="window.toggleContextoRec(this)">Sorprende de principio a fin</div>
-            </div>
-
-            <div style="display:flex;gap:0.75rem;justify-content:flex-end;">
-                <button onclick="window.cerrarPanelRecomendar()"
-                        style="padding:0.65rem 1.25rem;border:1.5px solid #ddd;background:none;border-radius:8px;color:#666;cursor:pointer;font-size:0.9rem;">
-                    Cancelar
-                </button>
-                <button id="btnEnviarRecomendacion" onclick="window.enviarRecomendacionActual()" style="padding:0.65rem 1.25rem;background:#e50914;border:none;border-radius:8px;color:white;font-weight:600;cursor:pointer;font-size:0.9rem;opacity:0.5;cursor:not-allowed;">
-                    <i class="fas fa-envelope"></i> Recomendar
-                </button>
+                <div style="display:flex;gap:0.75rem;justify-content:flex-end;">
+                    <button onclick="window._recIrAPaso(1)"
+                            style="padding:0.65rem 1.25rem;border:1.5px solid #ddd;background:none;border-radius:8px;color:#666;cursor:pointer;font-size:0.9rem;">
+                        <i class="fas fa-arrow-left"></i> Atrás
+                    </button>
+                    <button id="btnEnviarRecomendacion" onclick="window.enviarRecomendacionActual()" style="padding:0.65rem 1.25rem;background:#e50914;border:none;border-radius:8px;color:white;font-weight:600;cursor:pointer;font-size:0.9rem;opacity:0.5;cursor:not-allowed;">
+                        <i class="fas fa-envelope"></i> Recomendar
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1776,6 +1799,28 @@
             height: 100%;
             object-fit: cover;
         }
+
+        /* Panel de recomendar en 2 pasos */
+        .rec-pasos { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+        .rec-paso-punto { width: 22px; height: 5px; border-radius: 3px; background: #e3e6ee; transition: background 0.2s; }
+        .rec-paso-punto.activo { background: #e50914; }
+        .rec-paso-texto { margin-left: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #8a8f9c; }
+        .rec-paso { animation: recPasoEntra 0.22s ease; }
+        @keyframes recPasoEntra { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+        .rec-para { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; padding: 9px 12px; border-radius: 10px; background: #f3f7ff; border: 1px solid #dbe5f7; font-size: 13px; color: #3a3f4b; }
+        .rec-para span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rec-para i { color: #1a3a6b; margin-right: 4px; }
+        .rec-para strong { color: #1a3a6b; font-weight: 700; }
+        .rec-para-cambiar { flex: none; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: #e50914; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+        /* Banner de la película o serie (ocupa todo el ancho del panel) */
+        .rec-banner { position: relative; box-sizing: border-box; margin: -1.5rem -1.5rem 1rem; aspect-ratio: 16 / 9; max-height: 210px; padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; background: #16264d center / cover no-repeat; color: #fff; }
+        .rec-banner.es-poster { background-position: center 20%; }
+        .rec-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 12, 22, 0.92) 0%, rgba(10, 12, 22, 0.55) 45%, rgba(10, 12, 22, 0.12) 100%); }
+        .rec-banner > * { position: relative; }
+        .rec-banner-rotulo { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+        .rec-banner-titulo { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .rec-cerrar { position: absolute; top: 10px; right: 10px; z-index: 3; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+        #recPosterImg { display: none !important; }
     </style>
 
     <style>
