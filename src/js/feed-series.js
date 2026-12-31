@@ -476,6 +476,10 @@ function generarTarjetaSerieHTML(serie) {
                                 <i class="fas fa-comment"></i> <span id="comentarios-card-serie-${serie.id}" class="comentarios-count">0</span>
                             </button>
                         </div>
+                        <div class="card-invita" hidden>
+                            <span class="card-hoy" hidden></span>
+                            <button type="button" class="card-btn-invita" onclick="event.stopPropagation(); window.abrirDetalleSerie(${serie.id})">Sé el primero en comentar</button>
+                        </div>
                     </div>
             </div>
         </div>`;
@@ -510,6 +514,9 @@ async function renderCardsFilaSerie(fila) {
 
     renderDotsFilaSerie(fila);
     window.cargarEstadisticasVotacionSeries();
+    if (typeof window.montarPreguntaFeed === 'function') {
+        window.montarPreguntaFeed('series', fila);
+    }
 }
 
 function reiniciarGuinoTimerSerie(fila, track) {
@@ -737,6 +744,7 @@ window.votarSerie = async function(seriesId, tipo, event) {
         const stats = await response.json();
         if (typeof mostrarPuntosGanados === 'function') mostrarPuntosGanados(stats.pointsAwarded);
         if (typeof window.loadHeaderUserInfo === 'function') window.loadHeaderUserInfo();
+        window.cargarVotosHoy?.('series');
 
         const totalVotos = (stats.likes || 0) + (stats.dislikes || 0);
         const porcentaje = totalVotos > 0 ? Math.round((stats.likes / totalVotos) * 100) : 0;
@@ -832,6 +840,7 @@ window.cargarEstadisticasVotacionSeries = async function() {
     });
 
     await Promise.all(promesas);
+    window.cargarVotosHoy?.('series');
 };
 
 window.cargarComentariosSerie = async function(id) {
