@@ -214,32 +214,85 @@ window.cargarVotosHoy = async function (tipo) {
     }
 
     // ---------- elegir la candidata ----------
+    // Títulos que ya no sirven para esta pregunta (ya votó / ya respondió / ya comentó): no se vuelven a consultar.
+    const descartadas = {};
+    const descartadasDe = (tipo, modo) => descartadas[tipo + ':' + modo] || (descartadas[tipo + ':' + modo] = new Set());
+    const MAX_PAGINAS_EXTRA = 12;            // tope de páginas nuevas que se piden al servidor en una sola búsqueda
+
+    // La pregunta no se agota: si en la lista de la fila no queda ningún título, se piden más páginas de esa fila;
+    // y si la fila se termina (ej. "Lo que se viene" es finita), se sigue con los títulos de las filas de siempre.
     async function elegir(tipo, fila, modo) {
+        let cand = await buscarEnFila(tipo, fila, modo);
+        if (cand) { cand.modo = modo; return cand; }
+        const filas = (tipo === 'peliculas' ? window._filasGenero : window._filasSeries) || [];
+        for (const key of ['fecha', 'votos']) {
+            const alt = filas.find(f => f.key === key && f.cargado);
+            if (!alt || alt === fila) continue;
+            cand = await buscarEnFila(tipo, alt, 'voto');
+            if (cand) { cand.modo = 'voto'; return cand; }
+        }
+        return null;
+    }
+
+    async function buscarEnFila(tipo, fila, modo) {
+        for (let pagina = 0; pagina <= MAX_PAGINAS_EXTRA; pagina++) {
+            const cand = await elegirEnLista(tipo, fila, modo);
+            if (cand) return cand;
+            if (fila.finDelCatalogo || !(await cargarMasDeLaFila(tipo, fila))) return null;
+        }
+        return null;
+    }
+
+    // Pide la página siguiente de la fila (la misma función que usa el carrusel al llegar al final; agrega las tarjetas).
+    async function cargarMasDeLaFila(tipo, fila) {
+        if (fila.cargandoMas) {                                   // el propio carrusel ya está cargando: se espera
+            for (let i = 0; i < 30 && fila.cargandoMas; i++) await new Promise(r => setTimeout(r, 200));
+            return true;
+        }
+        const track = document.getElementById(tipo === 'peliculas' ? `filaTrack-${fila.key}` : `filaSerieTrack-${fila.key}`);
+        const fn = tipo === 'peliculas'
+            ? (typeof cargarMasPeliculasFila === 'function' ? cargarMasPeliculasFila : null)
+            : (typeof cargarMasSeriesFila === 'function' ? cargarMasSeriesFila : null);
+        if (!fn || !track) return false;
+        await fn(fila, track);
+        return true;
+    }
+
+    async function elegirEnLista(tipo, fila, modo) {
         const cfg = TIPOS[tipo];
         const vistas = new Set(leerEstado().vistas);
         const omitidas = await obtenerOmitidas(tipo);
+        const descartadasModo = descartadasDe(tipo, modo);
         const ahora = new Date();
 
         let pool = cfg.lista(fila).filter(p =>
-            p && p.id && p.poster_path && !vistas.has(p.id) && !enUso[tipo].has(p.id) && !omitidas.has(p.id));
+            p && p.id && p.poster_path && !vistas.has(p.id) && !enUso[tipo].has(p.id) && !omitidas.has(p.id) && !descartadasModo.has(p.id));
         if (modo === 'expectativa') {
             pool = pool.filter(p => p.release_date && new Date(p.release_date) > ahora);
         }
-        pool = pool.slice(0, A_MIRAR);
+        // Se miran de a A_MIRAR títulos; si en ese grupo no sirve ninguno (ya votados, comentados...), se sigue con el siguiente.
+        for (let desde = 0; desde < pool.length; desde += A_MIRAR) {
+            const cand = await mejorDelGrupo(cfg, tipo, modo, pool.slice(desde, desde + A_MIRAR));
+            if (cand) return cand;
+        }
+        return null;
+    }
 
-        const datos = await Promise.all(pool.map(async p => {
+    async function mejorDelGrupo(cfg, tipo, modo, grupo) {
+        const descartadasModo = descartadasDe(tipo, modo);
+        const datos = await Promise.all(grupo.map(async p => {
             try {
                 if (modo === 'expectativa') {
                     const r = await fetch(`${api()}/movies/${p.id}/expectation`, { headers: auth() });
                     if (!r.ok) return null;
                     const d = await r.json();
-                    if (d.userExpecting !== null && d.userExpecting !== undefined) return null;   // ya respondió
+                    if (d.userExpecting !== null && d.userExpecting !== undefined) { descartadasModo.add(p.id); return null; }   // ya respondió
                     return { p, cantidad: d.count || 0, peso: d.count || 0 };
                 }
                 const r = await fetch(api() + cfg.stats(p.id), { headers: auth() });
                 if (!r.ok) return null;
                 const s = await r.json();
-                if (s.userVoted) return null;                                                      // ya votó
+                if (s.userVoted) { descartadasModo.add(p.id); return null; }                                                      // ya votó
                 const votos = (s.likes || 0) + (s.dislikes || 0);
                 return { p, cantidad: votos, peso: votos };
             } catch (e) { return null; }
@@ -256,6 +309,7 @@ window.cargarVotosHoy = async function (tipo) {
                     const cs = await r.json();
                     t.peso += cs.length;
                     t.yoComente = cs.some(c => c.ownComment);
+                    if (t.yoComente) descartadasModo.add(t.p.id);
                 } catch (e) {}
             }));
             const libres = top.filter(t => !t.yoComente).sort((a, b) => b.peso - a.peso);
@@ -433,13 +487,10 @@ window.cargarVotosHoy = async function (tipo) {
 
     async function cargarSiguiente(nodo) {
         const pf = nodo._pf;
-        const cand = await elegir(pf.tipo, pf.fila, pf.modo);
-        if (!cand) {
-            if (leerEstado().hechas > 0) pintarCierre(nodo); else quitar(nodo);
-            return;
-        }
+        const cand = await elegir(pf.tipo, pf.fila, pf.modoFila);
+        if (!cand) { quitar(nodo); return; }     // prácticamente imposible: no quedó ningún título en todo el catálogo cargable
         enUso[pf.tipo].add(cand.p.id);
-        pf.cand = cand; pf.voto = null; pf.puntos = null;
+        pf.cand = cand; pf.modo = cand.modo || pf.modoFila; pf.voto = null; pf.puntos = null;
         pintarPregunta(nodo);
     }
 
@@ -481,7 +532,7 @@ window.cargarVotosHoy = async function (tipo) {
 
             const nodo = document.createElement('div');
             nodo.className = 'pfeed';
-            nodo._pf = { tipo, fila, modo, cand, voto: null, puntos: null };
+            nodo._pf = { tipo, fila, modo: cand.modo || modo, modoFila: modo, cand, voto: null, puntos: null };
             enUso[tipo].add(cand.p.id);
             pintarPregunta(nodo);
             nodo.addEventListener('click', ev => alTocar(nodo, ev));
@@ -563,7 +614,10 @@ window.cargarVotosHoy = async function (tipo) {
 
     function paso(track, e, ahora, dt) {
         if (e.tocando || ahora < e.pausaHasta) return;
-        const max = track.scrollWidth - track.clientWidth;
+        // Tope: se detiene antes de la zona donde el carrusel pide más páginas al servidor (últimas ~7 tarjetas),
+        // si no, la fila crecería sin parar mientras alguien deja la app abierta.
+        const ancho = (track.children[0] && track.children[0].offsetWidth) || track.clientWidth || 1;
+        const max = Math.min(track.scrollWidth - track.clientWidth, (track.children.length - 7) * (ancho + 10));
         if (max < 8) return;                                   // nada que desplazar (cargando, vacía, o entra todo)
         suspenderSnap(track, e);
         if (e.volviendo) {
