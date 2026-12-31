@@ -1864,11 +1864,7 @@ window.abrirPanelRecomendarSerie = async function(seriesId, event) {
             const data = await res.json();
             window._recSeriesTitulo = data.name || 'Serie';
             document.getElementById('recTituloFilm').textContent = window._recSeriesTitulo;
-            const img = document.getElementById('recPosterImg');
-            if (data.poster_path) {
-                img.src = `https://image.tmdb.org/t/p/w92${data.poster_path}`;
-                img.style.display = 'block';
-            }
+            window._recPintarBanner(data);
         }
     } catch(e) {}
 
