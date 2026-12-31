@@ -160,7 +160,9 @@
             '  ' + P + ' .modal-stat-bar, ' + P + ' .modal-chips-grid { display: none !important; }',
             '  ' + P + ' .modal-hero-fondo { flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; gap: .4rem !important; }',
             '  ' + P + ' .modal-generos { display: contents !important; }',
-            '  .md-meta { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .65rem; border-radius: 999px; border: 1px solid #d9d9e2; background: #fff; font-size: .76rem; font-weight: 700; color: #444; }',
+'  ' + P + ' .modal-hero-fondo { gap: .3rem !important; }',
+'  ' + P + ' .modal-hero-fondo .genero-chip { padding: .24rem .5rem !important; font-size: .72rem !important; white-space: nowrap; }',
+'  .md-meta { display: inline-flex; align-items: center; gap: .3rem; padding: .24rem .5rem; border-radius: 999px; border: 1px solid #d9d9e2; background: #fff; font-size: .72rem; font-weight: 700; color: #444; white-space: nowrap; }',
             '  .md-meta:empty { display: none; }',
 
             /* Sinopsis a tres líneas */
