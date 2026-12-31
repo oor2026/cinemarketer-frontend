@@ -494,6 +494,20 @@ window.cargarVotosHoy = async function (tipo) {
         pintarPregunta(nodo);
     }
 
+    // Si la persona responde desde otro lado (el modal o la tarjeta del carrusel), la pregunta que sigue mostrando
+    // ese mismo título pasa a otro: ya no tiene sentido volver a preguntárselo.
+    window.sincronizarPreguntaFeed = function (tipo, id, modo) {
+        document.querySelectorAll('.pfeed').forEach(nodo => {
+            const pf = nodo._pf;
+            if (!pf || pf.tipo !== tipo || !pf.cand || String(pf.cand.p.id) !== String(id)) return;
+            if (pf.voto) return;                                   // ya la respondió desde esta misma tarjeta
+            descartadasDe(tipo, modo || pf.modo).add(pf.cand.p.id);
+            enUso[tipo].delete(pf.cand.p.id);
+            bloquear(nodo, true);
+            cargarSiguiente(nodo);
+        });
+    };
+
     function alTocar(nodo, ev) {
         const b = ev.target.closest('[data-pf]');
         if (!b || b.disabled) return;
@@ -1654,6 +1668,7 @@ window.calificarExpectativaCard = async function(id, valor, titulo) {
         if (!res.ok) throw new Error();
         const data = await res.json();
         window._pintarExpectativaCard(id, data);
+        if (window.sincronizarPreguntaFeed) window.sincronizarPreguntaFeed('peliculas', id, 'expectativa');
 
         // Ahora que es Sí/No en vez de estrellas, "Sí" siempre dispara
         // el aviso de estreno — no hace falta filtrar por un valor alto,
@@ -3669,6 +3684,7 @@ window.calificarExpectativa = async function(id, valor) {
                 if (typeof window._pintarExpectativaCard === 'function') {
                     window._pintarExpectativaCard(id, data);
                 }
+                if (window.sincronizarPreguntaFeed) window.sincronizarPreguntaFeed('peliculas', id, 'expectativa');
 
                 // Aviso de estreno — "Sí" siempre lo dispara ahora, ya no
                 // hace falta filtrar por un puntaje alto.
