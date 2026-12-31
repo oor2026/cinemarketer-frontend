@@ -32,7 +32,7 @@
                    dur: 'modalDuracion', idioma: 'modalIdioma', fecha: 'modalFecha', sinopsis: 'modalSinopsis',
                    generos: 'modalGeneros', watch: 'btnWatchlistModal', verMas: 'verMasCount',
                    expect: 'modalExpectativa', titulo: 'modalTitulo', hero: 'modalAccionesHero',
-                   dondeVerla: 'btnDondeVerlaModal' }
+                   dondeVerla: 'btnDondeVerlaModal', elenco: 'elencoSeccion', lista: 'comentariosLista', titCom: 'comentariosTitulo', textarea: 'nuevoComentario' }
         },
         serie: {
             tipo: 'serie', modal: 'modalSerie', sfx: 'Serie', esSerie: true,
@@ -43,13 +43,13 @@
                    dur: 'modalTemporadasSerie', idioma: 'modalIdiomaSerie', fecha: 'modalFechaSerie', sinopsis: 'modalSinopsisSerie',
                    generos: 'modalGenerosSerie', watch: 'btnWatchlistModalSerie', verMas: 'verMasCountSerie',
                    expect: null, titulo: 'modalTituloSerie', hero: 'modalAccionesHeroSerie',
-                   dondeVerla: 'btnDondeVerlaModalSerie' }
+                   dondeVerla: 'btnDondeVerlaModalSerie', elenco: 'elencoSeccionSerie', lista: 'comentariosListaSerie', titCom: 'comentariosTituloSerie', textarea: 'nuevoComentarioSerie' }
         }
     };
 
     var estado = {
-        pelicula: { opciones: null, cargando: true, reqCom: 0, nCom: null, raf: 0 },
-        serie:    { opciones: null, cargando: true, reqCom: 0, nCom: null, raf: 0 }
+        pelicula: { opciones: null, cargando: true, reqCom: 0, nCom: null, raf: 0, destId: null },
+        serie:    { opciones: null, cargando: true, reqCom: 0, nCom: null, raf: 0, destId: null }
     };
 
     var $ = function (id) { return document.getElementById(id); };
@@ -87,6 +87,12 @@
             '.md-tr-hint { display: none; flex: none; text-align: center; font-size: .78rem; color: rgba(255,255,255,.7); padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 14px); }',
             '@media (orientation: portrait) { .md-tr-hint { display: block; } }',
 
+            /* ---------- Hoja del elenco ---------- */
+            '.md-elenco-fondo { position: fixed; inset: 0; z-index: 99985; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }',
+            '.md-elenco-hoja { width: 100%; max-height: 78vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 14px); box-sizing: border-box; }',
+            '.md-elenco-hoja .elenco-seccion { display: block !important; margin: 0 !important; box-shadow: none !important; }',
+            '.md-elenco-hoja .elenco-arrow { display: none !important; }',
+
             /* ---------- Hoja «Más» ---------- */
             '.md-sheet-fondo { position: fixed; inset: 0; z-index: 99985; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }',
             '.md-sheet { width: 100%; background: #fff; border-radius: 18px 18px 0 0; padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 14px); box-sizing: border-box; }',
@@ -102,8 +108,8 @@
             /* Los íconos redondos del encabezado se reemplazan por las acciones con texto. */
             '  ' + P + ' .modal-acciones-hero { display: none !important; }',
             '  ' + P + ' .modal-hero-capa { padding-bottom: 18px; }',
-            '  .md-ver-wrap { display: flex; justify-content: center; }',
-            '  .md-ver-trailer { display: inline-flex; align-items: center; gap: .55rem; background: rgba(0,0,0,.62); color: #fff; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; padding: .62rem 1.35rem; font-size: .95rem; font-weight: 700; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }',
+            '  .md-ver-wrap { display: flex; justify-content: center; gap: .6rem; }',
+            '  .md-ver-trailer { display: inline-flex; align-items: center; gap: .55rem; background: rgba(0,0,0,.62); color: #fff; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; padding: .62rem 1.1rem; font-size: .92rem; white-space: nowrap; font-weight: 700; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }',
             '  .md-ver-trailer:disabled { opacity: .8; cursor: default; }',
             '  .md-ver-trailer:not(:disabled):active { transform: scale(.97); }',
 
@@ -116,12 +122,17 @@
             '  ' + P + ' .md-acts { order: 5; }',
             '  ' + P + ' .md-card { order: 6; }',
             '  ' + P + ' .md-dest { order: 7; }',
-            '  ' + P + ' .temporadas-seccion, ' + P + ' .elenco-seccion { order: 8; }',
+            '  ' + P + ' .temporadas-seccion { order: 8; }',
+            /* El elenco ya no va en el scroll: se abre con «Ver elenco» (hoja inferior). */
+            '  ' + P + ' .elenco-seccion { display: none !important; }',
             /* El tráiler ya no va incrustado: se ve desde «Ver tráiler» (con su selector de versión). */
             '  ' + P + ' .trailer-propio-container { display: none !important; }',
-            '  ' + P + ' .similares-seccion { order: 10; }',
-            '  ' + P + ' .modal-fila-comentarios { order: 11; }',
-            '  ' + P + ' .modal-fila-boton { order: 12; }',
+            '  ' + P + ' .modal-fila-comentarios { order: 9; }',
+            '  ' + P + ' .modal-fila-boton { order: 10; }',
+            '  ' + P + ' .similares-seccion { order: 11; }',
+            /* «Te pueden gustar» nace desde abajo cuando el scroll llega a ella. */
+            '  ' + P + ' .similares-seccion { opacity: 0; transform: translateY(56px); transition: opacity .55s ease, transform .6s cubic-bezier(.2, .8, .2, 1); }',
+            '  ' + P + ' .similares-seccion.md-sim-in { opacity: 1; transform: none; }',
             '  #modalLeyendaPorcentaje, #modalLeyendaPorcentajeSerie { display: none !important; }',
 
             /* Te banco / No te banco */
@@ -160,9 +171,9 @@
             '  ' + P + ' .modal-stat-bar, ' + P + ' .modal-chips-grid { display: none !important; }',
             '  ' + P + ' .modal-hero-fondo { flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; gap: .4rem !important; }',
             '  ' + P + ' .modal-generos { display: contents !important; }',
-'  ' + P + ' .modal-hero-fondo { gap: .3rem !important; }',
-'  ' + P + ' .modal-hero-fondo .genero-chip { padding: .24rem .5rem !important; font-size: .72rem !important; white-space: nowrap; }',
-'  .md-meta { display: inline-flex; align-items: center; gap: .3rem; padding: .24rem .5rem; border-radius: 999px; border: 1px solid #d9d9e2; background: #fff; font-size: .72rem; font-weight: 700; color: #444; white-space: nowrap; }',
+            '  ' + P + ' .modal-hero-fondo { gap: .3rem !important; }',
+            '  ' + P + ' .modal-hero-fondo .genero-chip { padding: .24rem .5rem !important; font-size: .72rem !important; white-space: nowrap; }',
+            '  .md-meta { display: inline-flex; align-items: center; gap: .3rem; padding: .24rem .5rem; border-radius: 999px; border: 1px solid #d9d9e2; background: #fff; font-size: .72rem; font-weight: 700; color: #444; white-space: nowrap; }',
             '  .md-meta:empty { display: none; }',
 
             /* Sinopsis a tres líneas */
@@ -180,6 +191,31 @@
             '  .md-dest-texto { font-size: .9rem; line-height: 1.45; color: #333; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; word-break: break-word; }',
             '  .md-dest-link { margin-top: .55rem; font-size: .82rem; font-weight: 700; color: #c0392b; }',
             '  .md-dest-vacio { font-size: .9rem; color: #555; }',
+
+            /* ---------- Comentarios: una sola caja, con el destacado primero ---------- */
+            '  ' + P + ' .md-dest { display: none !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) { background: #fff !important; border: 1px solid #ececf1 !important; border-radius: 16px !important; padding: .9rem .95rem .5rem !important; margin: 0 !important; box-shadow: 0 1px 6px rgba(20, 20, 40, .06); }',
+            '  ' + P + ' .modal-fila-boton { background: transparent !important; border: 0 !important; padding: 0 0 .75rem !important; }',
+            '  ' + P + ' .modal-fila-comentarios .comentarios-seccion-titulo { display: none !important; }',
+            '  .md-com-tit { display: flex; align-items: center; gap: .45rem; margin: 0 0 .5rem; font-size: 1rem; font-weight: 800; color: #1c1c28; }',
+            '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-com-tit { display: none; }',
+            '  .md-cnt { font-size: .72rem; font-weight: 700; background: #f0f0f5; color: #666; border-radius: 99px; padding: .1rem .5rem; }',
+            '  .md-cnt:empty { display: none; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .spoiler-switch-row { justify-content: flex-end !important; height: 1.5rem; margin: -1.95rem 0 .5rem !important; padding: 0 !important; position: relative; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentarios-lista { display: flex !important; flex-direction: column; max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }',
+            '  ' + P + ' .comentario-item { background: transparent !important; border: 0 !important; border-top: .5px solid #ececf1 !important; border-radius: 0 !important; margin: 0 !important; padding: .75rem 0 !important; }',
+            '  ' + P + ' .comentario-item:first-child { border-top: 0 !important; }',
+            '  ' + P + ' .comentario-item.md-destacado { order: -1; background: #fdf0ef !important; border: .5px solid #f0c4be !important; border-radius: 12px !important; padding: .8rem !important; margin: 0 0 .5rem !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item.md-oculto { display: none !important; }',
+            '  .md-badge-dest { display: inline-flex; align-items: center; gap: .3rem; font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #c0392b; margin: 0 0 .3rem; }',
+            '  ' + P + ' .sin-comentarios.md-vacio { background: transparent !important; border: 0 !important; font-style: normal !important; padding: .4rem 0 .2rem !important; margin: 0 !important; color: #555 !important; }',
+            '  .md-vacio-ic { width: 48px; height: 48px; border-radius: 50%; background: #fdf0ef; color: #c0392b; display: flex; align-items: center; justify-content: center; margin: 0 auto .55rem; font-size: 1.3rem; }',
+            '  .md-vacio b { display: block; font-size: .95rem; color: #1c1c28; }',
+            '  .md-vacio span { display: block; font-size: .82rem; color: #666; margin-top: .15rem; }',
+            '  .md-chips { display: none; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: .2rem 0 .8rem; }',
+            '  .md-chips.md-on { display: flex; }',
+            '  .md-chip-ini { background: #fff; border: 1px solid #d9d9e2; border-radius: 99px; padding: .32rem .75rem; font-size: .78rem; font-weight: 600; color: #444; cursor: pointer; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .ver-mas-comentarios { border: .5px solid #f0b8b3 !important; border-radius: 10px !important; padding: .6rem !important; margin: .5rem 0 .7rem !important; }',
 
             /* Estrenos futuros: no hay opinión que medir todavía. */
             '  ' + P + '.md-upcoming .md-nota, ' + P + '.md-upcoming .md-card, ' + P + '.md-upcoming .md-dest, ' + P + '.md-upcoming .modal-body > .modal-acciones { display: none !important; }',
@@ -209,9 +245,11 @@
         if (capa) {
             var wrap = document.createElement('div');
             wrap.className = 'md-ver-wrap';
-            wrap.innerHTML = '<button type="button" class="md-ver-trailer" id="mdVerTrailer' + s + '" disabled></button>';
+            wrap.innerHTML = '<button type="button" class="md-ver-trailer" id="mdVerTrailer' + s + '" disabled></button>' +
+                '<button type="button" class="md-ver-trailer md-ver-elenco" id="mdVerElenco' + s + '" style="display:none"><i class="fas fa-users"></i><span>Ver elenco</span></button>';
             if (hero && hero.parentNode === capa) capa.insertBefore(wrap, hero); else capa.appendChild(wrap);
             wrap.firstChild.addEventListener('click', function () { abrirTrailer(tipo); });
+            wrap.lastChild.addEventListener('click', function () { abrirElenco(tipo); });
         }
 
         // Aviso de puntos
@@ -280,6 +318,49 @@
             sin.appendChild(vm);
         }
 
+        // «Te pueden gustar» (antes «Películas/Series similares»): aparece animada al llegar con el scroll
+        var sim = modal.querySelector('.similares-seccion');
+        if (sim) {
+            var st = sim.querySelector('.similares-titulo-seccion');
+            if (st) st.textContent = 'Te pueden gustar';
+            if (typeof IntersectionObserver === 'undefined') sim.classList.add('md-sim-in');
+            else new IntersectionObserver(function (es) {
+                // Entra al llegar con el scroll y se retrae (se oculta de nuevo) cuando se sube y sale de la pantalla.
+                es.forEach(function (e) {
+                    if (e.intersectionRatio >= 0.12) sim.classList.add('md-sim-in');
+                    else if (!e.isIntersecting) sim.classList.remove('md-sim-in');
+                });
+            }, { root: body, threshold: [0, 0.12], rootMargin: '0px 0px -6% 0px' }).observe(sim);
+        }
+
+        // Comentarios: título con contador y chips para arrancar una conversación
+        // (el título de siempre lo reescribe feed-films.js en cada carga: se lo oculta y se pone uno propio)
+        var tc = $(cfg.ids.titCom);
+        if (tc && tc.parentNode) {
+            var mt = document.createElement('div');
+            mt.className = 'md-com-tit';
+            mt.innerHTML = 'Comentarios<span class="md-cnt" id="mdCnt' + s + '"></span>';
+            tc.parentNode.insertBefore(mt, tc);
+        }
+        var lista = $(cfg.ids.lista);
+        if (lista && lista.parentNode) {
+            var chips = document.createElement('div');
+            chips.className = 'md-chips';
+            chips.id = 'mdChips' + s;
+            ['Me encantó', 'Esperaba más', 'Para ver en cine'].forEach(function (t) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'md-chip-ini';
+                b.textContent = t;
+                b.addEventListener('click', function () { arrancarComentario(tipo, t); });
+                chips.appendChild(b);
+            });
+            lista.parentNode.insertBefore(chips, lista.nextSibling);
+            if (typeof MutationObserver !== 'undefined') {
+                new MutationObserver(function () { marcarComentarios(tipo); }).observe(lista, { childList: true });
+            }
+        }
+
         observar(tipo, modal);
         refrescar(tipo);
         return true;
@@ -290,7 +371,7 @@
         if (typeof MutationObserver === 'undefined') return;
         var mo = new MutationObserver(function () { planificar(tipo); });
         var texto = { childList: true, characterData: true, subtree: true };
-        ['likes', 'dislikes', 'votos', 'pop', 'dur', 'idioma', 'fecha', 'sinopsis', 'generos', 'titulo'].forEach(function (k) {
+        ['likes', 'dislikes', 'votos', 'pop', 'dur', 'idioma', 'fecha', 'sinopsis', 'generos', 'titulo', 'verMas'].forEach(function (k) {
             var n = cfg.ids[k] && $(cfg.ids[k]);
             if (n) mo.observe(n, texto);
         });
@@ -299,6 +380,8 @@
         if (exp) mo.observe(exp, attrs);
         var w = $(cfg.ids.watch);
         if (w) mo.observe(w, attrs);
+        var el = $(cfg.ids.elenco);
+        if (el) mo.observe(el, attrs);
         var bl = modal.querySelector('.modal-acciones .btn-like');
         var bd = modal.querySelector('.modal-acciones .btn-dislike');
         if (bl) mo.observe(bl, attrs);
@@ -382,6 +465,16 @@
         medirSinopsis(tipo);
 
         pintarBotonTrailer(tipo);
+
+        var cn = $('mdCnt' + s), vmc = ids.verMas && $(ids.verMas);
+        if (cn && vmc) { var nn = num(vmc.textContent); cn.textContent = nn > 0 ? String(nn) : ''; }
+
+        // «Ver elenco»: solo si el elenco ya cargó (el JS de siempre lo deja visible cuando hay datos)
+        var se = $(ids.elenco), be = $('mdVerElenco' + s);
+        if (be) {
+            var hay = !!(se && (se.style.display !== 'none' || elencoAbierto && elencoAbierto.sec === se));
+            be.style.display = hay ? '' : 'none';
+        }
     }
 
     function medirSinopsis(tipo) {
@@ -527,6 +620,36 @@
         if (t.ov.parentNode) t.ov.parentNode.removeChild(t.ov);   // sacar el iframe corta el audio
     }
 
+    // ------------------------------------------------------------------ elenco (hoja inferior)
+    // No se copia nada: la sección del elenco (con su Elenco/Dirección y todo lo que ya carga el JS) se muda un rato a una
+    // hoja y vuelve a su lugar al cerrar. Sus estilos no dependen del modal.
+    var elencoAbierto = null;   // { sec, ph, fondo }
+
+    function abrirElenco(tipo) {
+        var sec = $(CFG[tipo].ids.elenco);
+        if (!sec || elencoAbierto) return;
+        var ph = document.createComment('md-elenco');
+        sec.parentNode.insertBefore(ph, sec);
+        var fondo = document.createElement('div');
+        fondo.className = 'md-elenco-fondo';
+        var hoja = document.createElement('div');
+        hoja.className = 'md-elenco-hoja';
+        hoja.innerHTML = '<div class="md-sheet-raya"></div>';
+        hoja.appendChild(sec);
+        fondo.appendChild(hoja);
+        fondo.addEventListener('click', function (e) { if (e.target === fondo) cerrarElenco(); });
+        document.body.appendChild(fondo);
+        elencoAbierto = { sec: sec, ph: ph, fondo: fondo };
+    }
+
+    function cerrarElenco() {
+        if (!elencoAbierto) return;
+        var e = elencoAbierto;
+        elencoAbierto = null;
+        if (e.ph.parentNode) { e.ph.parentNode.insertBefore(e.sec, e.ph); e.ph.parentNode.removeChild(e.ph); }
+        if (e.fondo.parentNode) e.fondo.parentNode.removeChild(e.fondo);
+    }
+
     // ------------------------------------------------------------------ acciones
     function accion(tipo, que, ev) {
         var cfg = CFG[tipo], id = cfg.id();
@@ -613,7 +736,10 @@
                 if (req !== st.reqCom || String(cfg.id()) !== String(id)) return;   // llegó tarde: se abrió otro título
                 if (!Array.isArray(lista)) lista = [];
                 st.nCom = lista.length;
+                var dd = elegirDestacado(lista);
+                st.destId = dd ? dd.id : null;
                 pintarDestacado(tipo, lista);
+                marcarComentarios(tipo);
             })
             .catch(function () { box.style.display = 'none'; });
     }
@@ -668,20 +794,73 @@
         box.appendChild(tit); box.appendChild(quien); box.appendChild(t); box.appendChild(l);
     }
 
+    // ------------------------------------------------------------------ comentarios (caja única)
+    // Marca en la lista de siempre cuál es el destacado (sube primero, con su etiqueta), deja a la vista solo 3 filas
+    // en la vista previa y arma el estado «todavía nadie comentó». La hoja completa de comentarios no cambia.
+    function marcarComentarios(tipo) {
+        var cfg = CFG[tipo], st = estado[tipo], lista = $(cfg.ids.lista);
+        if (!lista) return;
+        var items = [].filter.call(lista.children, function (n) { return n.classList && n.classList.contains('comentario-item'); });
+        var visibles = 0;
+        // el destacado cuenta primero
+        items.forEach(function (it) {
+            var esD = st.destId != null && it.id === 'comment-' + st.destId;
+            it.classList.toggle('md-destacado', esD);
+            var cont = it.querySelector('.comentario-contenido');
+            var b = it.querySelector('.md-badge-dest');
+            if (esD && cont && !b) {
+                b = document.createElement('div');
+                b.className = 'md-badge-dest';
+                b.innerHTML = '<i class="fas fa-star"></i>Destacado';
+                cont.insertBefore(b, cont.firstChild);
+            } else if (!esD && b) b.parentNode.removeChild(b);
+            if (esD) visibles++;
+        });
+        items.forEach(function (it) {
+            if (it.classList.contains('md-destacado')) { it.classList.remove('md-oculto'); return; }
+            if (visibles < 3) { visibles++; it.classList.remove('md-oculto'); } else it.classList.add('md-oculto');
+        });
+        // Sin comentarios
+        var vacio = lista.querySelector('.sin-comentarios');
+        var chips = $('mdChips' + cfg.sfx);
+        var hayVacio = !!(vacio && /No hay comentarios/i.test(vacio.textContent) || (vacio && vacio.classList.contains('md-vacio')));
+        if (vacio && !vacio.classList.contains('md-vacio') && /No hay comentarios/i.test(vacio.textContent)) {
+            vacio.classList.add('md-vacio');
+            vacio.innerHTML = '<div class="md-vacio-ic"><i class="fas fa-comment-dots"></i></div><b>Todavía nadie comentó</b><span>Abrí la conversación: ¿qué te pareció?</span>';
+        }
+        if (chips) chips.classList.toggle('md-on', hayVacio);
+    }
+
+    function arrancarComentario(tipo, texto) {
+        var cfg = CFG[tipo];
+        cfg.abrirSheet(true);
+        setTimeout(function () {
+            var ta = $(cfg.ids.textarea);
+            if (!ta) return;
+            ta.value = texto + ' ';
+            try { ta.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+            if (ta.focus) ta.focus();
+        }, 350);
+    }
+
     // ------------------------------------------------------------------ enganches con lo existente
     function reiniciar(tipo) {
         var cfg = CFG[tipo], st = estado[tipo];
         cerrarTrailer();
         cerrarMas();
+        cerrarElenco();
         st.opciones = null;
         st.cargando = true;
         st.nCom = null;
+        st.destId = null;
         st.reqCom++;
         var modal = $(cfg.modal);
         var sin = modal && modal.querySelector('.modal-sinopsis');
         if (sin) sin.classList.remove('md-abierta');
         var vm = $('mdVerMas' + cfg.sfx);
         if (vm) vm.textContent = 'Ver más';
+        var sim = modal && modal.querySelector('.similares-seccion');
+        if (sim) sim.classList.remove('md-sim-in');
         var box = $('mdDest' + cfg.sfx);
         if (box) { box.innerHTML = ''; box.style.display = 'none'; }
         pintarBotonTrailer(tipo);
@@ -714,8 +893,8 @@
                 function () { setTimeout(function () { refrescar(tipo); cargarDestacado(tipo); }, 250); }
             )) ok = false;
         });
-        if (!envolver('cerrarModal', function () { cerrarTrailer(); cerrarMas(); })) ok = false;
-        if (!envolver('cerrarModalSerie', function () { cerrarTrailer(); cerrarMas(); })) ok = false;
+        if (!envolver('cerrarModal', function () { cerrarTrailer(); cerrarMas(); cerrarElenco(); })) ok = false;
+        if (!envolver('cerrarModalSerie', function () { cerrarTrailer(); cerrarMas(); cerrarElenco(); })) ok = false;
 
         // Las versiones del tráiler que cargan los dos archivos: de ahí salen las opciones.
         var m = window._montarVersionesTrailer;
