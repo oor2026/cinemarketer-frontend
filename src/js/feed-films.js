@@ -52,7 +52,580 @@ window._pintarContadorComentarios = function(el, count) {
     if (!el) return;
     el.textContent = count;
     el.closest('.btn-comentarios-card')?.classList.toggle('tiene-comentarios', count > 0);
+
+    // Invitación de la tarjeta (mobile): ya se sabe cuántos comentarios hay, se puede mostrar.
+    const card = el.closest('.pelicula-card, .serie-card');
+    if (card) {
+        card.dataset.comentariosListos = '1';
+        window._actualizarInvitacionCard(card);
+    }
 };
+
+// Línea "N votaron hoy" + botón de invitación debajo de los íconos (solo mobile; en escritorio el CSS lo oculta).
+// Se muestra recién cuando se conoce la cantidad de comentarios (evita que parpadee "Sé el primero" en una tarjeta que sí tiene).
+window._actualizarInvitacionCard = function (card) {
+    if (!card) return;
+    const caja = card.querySelector('.card-invita');
+    if (!caja) return;                                   // p. ej. próximos estrenos: no llevan votación
+    if (card.dataset.comentariosListos !== '1') { caja.hidden = true; return; }
+
+    const comentarios = parseInt(card.querySelector('.comentarios-count')?.textContent || '0', 10) || 0;
+    const hoy = parseInt(card.dataset.votosHoy || '0', 10) || 0;
+
+    const linea = caja.querySelector('.card-hoy');
+    if (linea) {
+        linea.hidden = hoy <= 0;
+        linea.textContent = hoy === 1 ? '1 votó hoy' : `${hoy} votaron hoy`;
+    }
+    const boton = caja.querySelector('.card-btn-invita');
+    if (boton) {
+        boton.textContent = comentarios === 0
+            ? 'Sé el primero en comentar'
+            : 'Sumá tu comentario';
+    }
+    caja.hidden = false;
+};
+
+// Trae, en un solo pedido por tanda de 100, cuántos votos hubo HOY en cada tarjeta visible.
+// tipo: 'peliculas' | 'series'
+window.cargarVotosHoy = async function (tipo) {
+    const esSerie = tipo === 'series';
+    const cards = Array.from(document.querySelectorAll(esSerie ? '.serie-card[data-id]' : '.pelicula-card[data-id]'))
+        .filter(c => c.querySelector('.card-invita'));
+    if (!cards.length) return;
+
+    const token = localStorage.getItem('token');
+    const base = `${CONFIG.API_URL}/public/${esSerie ? 'series' : 'movies'}/votes-today`;
+    const ids = [...new Set(cards.map(c => c.dataset.id))];
+
+    for (let i = 0; i < ids.length; i += 100) {
+        const lote = ids.slice(i, i + 100);
+        try {
+            const r = await fetch(`${base}?ids=${lote.join(',')}`, {
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+            if (!r.ok) continue;
+            const data = await r.json();
+            cards.forEach(c => {
+                if (!lote.includes(c.dataset.id)) return;
+                c.dataset.votosHoy = String(data[c.dataset.id] || 0);
+                window._actualizarInvitacionCard(c);
+            });
+        } catch (e) {}
+    }
+};
+
+// ==============================================
+// PREGUNTAS EN EL FEED — tarjeta "Pregunta para vos" (solo mobile)
+// ----------------------------------------------
+// Aparece dentro de las filas "Más populares" (películas y series) y de
+// "Lo que se viene" (películas) / "Al aire hoy" (series). Elige una
+// película o serie con mucha interacción que el usuario todavía no votó,
+// ni comentó, ni omitió. Un toque para responder; después viene la
+// acción siguiente (comentar, recomendar, compartir) y la próxima pregunta.
+// En "Lo que se viene" de películas la pregunta es "¿La estás esperando?".
+// Sin tope: se pregunta mientras haya títulos con los que el usuario todavía no interactuó.
+// La tarjeta vive DENTRO del nodo de la fila (#fila-<key>), así que viaja
+// con ella cuando las pastillas reordenan las filas.
+// ==============================================
+(function () {
+    const A_MIRAR = 8;                       // candidatas que se consultan por fila
+    const FILAS = ['fecha', 'proximamente'];
+    const eventoFalso = { stopPropagation() {}, preventDefault() {}, target: document.body };
+
+    const TIPOS = {
+        peliculas: {
+            selFila: key => `#fila-${key}`,
+            lista: fila => fila.peliculas || [],
+            titulo: p => p.title || '',
+            stats: id => `/reviews/movies/${id}/stats`,
+            votar: id => `/reviews/movies/${id}`,
+            comentarios: id => `/comments/movies/${id}`,
+            omitir: id => `/reviews/movies/${id}/omitir`,
+            omitidas: '/reviews/movies/omitidas-activas',
+            selTarjeta: id => `.pelicula-card[data-id="${id}"]`,
+            detalle: id => window.abrirDetallePelicula && window.abrirDetallePelicula(id),
+            hojaComentarios: () => window.abrirComentariosSheet && window.abrirComentariosSheet(true),
+            compartir: (id, t) => window.compartirPelicula && window.compartirPelicula(id, t),
+            recomendar: id => window.abrirPanelRecomendar && window.abrirPanelRecomendar(id, eventoFalso),
+            // "Reseñar" = el mismo flujo de publicar que el lápiz del detalle (módulo de comunidad; se carga si hace falta).
+            resenar: (id, titulo) => {
+                if (typeof window.abrirWorkflowPublicacion === 'function') { window.abrirWorkflowPublicacion(id, titulo); return; }
+                if (typeof window.cargarModuloComunidad !== 'function') return;
+                window.cargarModuloComunidad();
+                const espera = setInterval(() => {
+                    if (typeof window.abrirWorkflowPublicacion === 'function') {
+                        clearInterval(espera);
+                        window.abrirWorkflowPublicacion(id, titulo);
+                    }
+                }, 100);
+                setTimeout(() => clearInterval(espera), 8000);
+            }
+        },
+        series: {
+            selFila: key => `#fila-serie-${key}`,
+            lista: fila => fila.series || [],
+            titulo: p => p.name || '',
+            stats: id => `/reviews/series/${id}/stats`,
+            votar: id => `/reviews/series/${id}`,
+            comentarios: id => `/series-comments/series/${id}`,
+            omitir: id => `/reviews/series/${id}/omitir`,
+            omitidas: '/reviews/series/omitidas-activas',
+            selTarjeta: id => `.serie-card[data-id="${id}"]`,
+            detalle: id => window.abrirDetalleSerie && window.abrirDetalleSerie(id),
+            hojaComentarios: () => window.abrirComentariosSheetSerie && window.abrirComentariosSheetSerie(true),
+            compartir: (id, t) => window.compartirSerie && window.compartirSerie(id, t),
+            recomendar: id => window.abrirPanelRecomendarSerie && window.abrirPanelRecomendarSerie(id, eventoFalso),
+            resenar: null          // las series todavía no tienen flujo de publicar
+        }
+    };
+
+    const enUso = { peliculas: new Set(), series: new Set() };
+    const omitidasCache = { peliculas: null, series: null };
+
+    // ---------- utilidades ----------
+    const api = () => CONFIG.API_URL;
+    const token = () => localStorage.getItem('token');
+    const auth = () => ({ 'Authorization': `Bearer ${token()}` });
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const num = n => Number(n || 0).toLocaleString('es-AR');
+
+    function claveDia() {
+        const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+        return `pfeed_${hoy}_${(token() || '').slice(-16)}`;
+    }
+    function leerEstado() {
+        try {
+            const e = JSON.parse(localStorage.getItem(claveDia()) || 'null');
+            return { hechas: (e && e.hechas) || 0, vistas: (e && e.vistas) || [] };
+        } catch (err) { return { hechas: 0, vistas: [] }; }
+    }
+    function guardarEstado(e) {
+        try { localStorage.setItem(claveDia(), JSON.stringify({ hechas: e.hechas, vistas: e.vistas.slice(-60) })); } catch (err) {}
+    }
+
+    async function obtenerOmitidas(tipo) {
+        if (omitidasCache[tipo]) return omitidasCache[tipo];
+        try {
+            const r = await fetch(api() + TIPOS[tipo].omitidas, { headers: auth() });
+            omitidasCache[tipo] = new Set(r.ok ? await r.json() : []);
+        } catch (e) { omitidasCache[tipo] = new Set(); }
+        return omitidasCache[tipo];
+    }
+
+    // ---------- elegir la candidata ----------
+    async function elegir(tipo, fila, modo) {
+        const cfg = TIPOS[tipo];
+        const vistas = new Set(leerEstado().vistas);
+        const omitidas = await obtenerOmitidas(tipo);
+        const ahora = new Date();
+
+        let pool = cfg.lista(fila).filter(p =>
+            p && p.id && p.poster_path && !vistas.has(p.id) && !enUso[tipo].has(p.id) && !omitidas.has(p.id));
+        if (modo === 'expectativa') {
+            pool = pool.filter(p => p.release_date && new Date(p.release_date) > ahora);
+        }
+        pool = pool.slice(0, A_MIRAR);
+
+        const datos = await Promise.all(pool.map(async p => {
+            try {
+                if (modo === 'expectativa') {
+                    const r = await fetch(`${api()}/movies/${p.id}/expectation`, { headers: auth() });
+                    if (!r.ok) return null;
+                    const d = await r.json();
+                    if (d.userExpecting !== null && d.userExpecting !== undefined) return null;   // ya respondió
+                    return { p, cantidad: d.count || 0, peso: d.count || 0 };
+                }
+                const r = await fetch(api() + cfg.stats(p.id), { headers: auth() });
+                if (!r.ok) return null;
+                const s = await r.json();
+                if (s.userVoted) return null;                                                      // ya votó
+                const votos = (s.likes || 0) + (s.dislikes || 0);
+                return { p, cantidad: votos, peso: votos };
+            } catch (e) { return null; }
+        }));
+
+        let ranking = datos.filter(Boolean).sort((a, b) => b.peso - a.peso);
+        if (modo !== 'expectativa' && ranking.length) {
+            // Con las 3 más votadas se mira además los comentarios: suman al peso y se descartan las que ya comentó el usuario.
+            const top = ranking.slice(0, 3);
+            await Promise.all(top.map(async t => {
+                try {
+                    const r = await fetch(api() + cfg.comentarios(t.p.id), { headers: auth() });
+                    if (!r.ok) return;
+                    const cs = await r.json();
+                    t.peso += cs.length;
+                    t.yoComente = cs.some(c => c.ownComment);
+                } catch (e) {}
+            }));
+            const libres = top.filter(t => !t.yoComente).sort((a, b) => b.peso - a.peso);
+            ranking = libres.length ? libres : ranking.slice(3);
+        }
+        return ranking[0] || null;
+    }
+
+    // El póster (o, si hay, la imagen horizontal de TMDB) es el fondo de la tarjeta; el CSS le pone un degradé oscuro encima.
+    function aplicarFondo(nodo) {
+        const p = nodo._pf.cand.p;
+        const ruta = p.backdrop_path ? `w780${p.backdrop_path}` : (p.poster_path ? `w500${p.poster_path}` : '');
+        if (!ruta) return;
+        nodo.style.setProperty('--pf-img', `url("https://image.tmdb.org/t/p/${ruta}")`);
+        nodo.classList.add('pfeed-img');
+    }
+    function quitarFondo(nodo) {
+        nodo.style.removeProperty('--pf-img');
+        nodo.classList.remove('pfeed-img');
+    }
+
+    function pintarPregunta(nodo) {
+        const pf = nodo._pf, cfg = TIPOS[pf.tipo], p = pf.cand.p;
+        const esExp = pf.modo === 'expectativa';
+        const titulo = cfg.titulo(p);
+        const social = esExp
+            ? (pf.cand.cantidad > 0 ? `${num(pf.cand.cantidad)} persona${pf.cand.cantidad === 1 ? '' : 's'} ${pf.cand.cantidad === 1 ? 'la está' : 'la están'} esperando` : 'Todavía nadie la marcó: sé de los primeros')
+            : (pf.cand.cantidad > 0 ? `${num(pf.cand.cantidad)} persona${pf.cand.cantidad === 1 ? '' : 's'} ya votaron` : 'Todavía nadie la votó: sé de los primeros');
+        const botones = esExp
+            ? `<button type="button" class="pfeed-btn principal" data-pf="si"><i class="fas fa-check"></i> Sí</button>
+               <button type="button" class="pfeed-btn" data-pf="no"><i class="fas fa-times"></i> No</button>`
+            : `<button type="button" class="pfeed-btn principal" data-pf="like"><i class="fas fa-thumbs-up"></i> Te banco</button>
+               <button type="button" class="pfeed-btn" data-pf="dislike"><i class="fas fa-thumbs-down"></i> No te banco</button>`;
+        nodo.classList.remove('pfeed-ok');
+        aplicarFondo(nodo);
+        nodo.innerHTML = `
+            <div class="pfeed-cuerpo" data-pf="detalle">
+                <span class="pfeed-rotulo">Pregunta para vos</span>
+                <h4 class="pfeed-titulo">${esc(titulo)}</h4>
+                <p class="pfeed-sub">${esExp ? '¿La estás esperando?' : '¿Qué te pareció?'}</p>
+                <p class="pfeed-social">${esc(social)}</p>
+            </div>
+            <div class="pfeed-botones">${botones}</div>
+            ${esExp ? '' : '<button type="button" class="pfeed-link" data-pf="nola">No la vi</button>'}
+            <p class="pfeed-error" hidden>No pudimos registrar tu respuesta. Probá de nuevo.</p>`;
+    }
+
+    function pintarGracias(nodo) {
+        const pf = nodo._pf, p = pf.cand.p, cfg = TIPOS[pf.tipo];
+        const titulo = cfg.titulo(p);
+        const chip = pf.puntos > 0 ? `<span class="pfeed-puntos">+${num(pf.puntos)} punto${pf.puntos === 1 ? '' : 's'}</span>` : `<span class="pfeed-puntos sin">¡Gracias!</span>`;
+        const btnComentar = `<button type="button" class="pfeed-btn principal" data-pf="comentar"><i class="fas fa-comment"></i> Comentar</button>`;
+        const btnRecomendar = `<button type="button" class="pfeed-btn" data-pf="recomendar"><i class="fas fa-envelope"></i> Recomendar</button>`;
+        const btnResenar = cfg.resenar ? `<button type="button" class="pfeed-btn" data-pf="resenar"><i class="fas fa-pen-alt"></i> Reseñar</button>` : '';
+        let frase, acciones;
+        if (pf.modo === 'expectativa') {
+            frase = pf.voto === 'SI' ? 'Anotado. ¿Se la pasás a alguien?' : 'Anotado, gracias por contarnos.';
+            acciones = pf.voto === 'SI' ? btnRecomendar : '';
+        } else if (pf.voto === 'LIKE') {
+            frase = 'Contá por qué la bancás o pasásela a alguien.';
+            acciones = btnComentar + btnRecomendar + btnResenar;
+        } else {
+            frase = 'Contanos qué no te cerró.';
+            acciones = btnComentar + btnResenar;
+        }
+        nodo.classList.add('pfeed-ok');
+        aplicarFondo(nodo);
+        nodo.innerHTML = `
+            <button type="button" class="pfeed-compartir" data-pf="compartir" aria-label="Compartir" title="Compartir"><i class="fas fa-share-alt"></i></button>
+            <div class="pfeed-top">${chip}<span class="pfeed-ya">${esc(titulo)}</span></div>
+            <h4 class="pfeed-titulo grande">${esc(frase)}</h4>
+            ${acciones ? `<div class="pfeed-botones">${acciones}</div>` : ''}
+            <div class="pfeed-pie">
+                <span></span>
+                <button type="button" class="pfeed-siguiente" data-pf="siguiente">Otra pregunta <i class="fas fa-chevron-right"></i></button>
+            </div>`;
+    }
+
+    function pintarCierre(nodo) {
+        nodo.classList.add('pfeed-ok');
+        quitarFondo(nodo);
+        nodo.innerHTML = `
+            <h4 class="pfeed-titulo grande">¡Listo! Gracias por sumar tu opinión.</h4>
+            <p class="pfeed-sub">Cuando haya más títulos para opinar, vuelven las preguntas.</p>`;
+        setTimeout(() => quitar(nodo), 5000);
+    }
+
+    function quitar(nodo) {
+        if (nodo._pf) enUso[nodo._pf.tipo].delete(nodo._pf.cand && nodo._pf.cand.p.id);
+        nodo.remove();
+    }
+
+    // ---------- acciones ----------
+    function bloquear(nodo, si) { nodo.querySelectorAll('button').forEach(b => { b.disabled = si; }); }
+    function error(nodo) {
+        bloquear(nodo, false);
+        const e = nodo.querySelector('.pfeed-error');
+        if (e) e.hidden = false;
+    }
+
+    function registrarHecha(pf) {
+        const e = leerEstado();
+        e.hechas += 1;
+        e.vistas.push(pf.cand.p.id);
+        guardarEstado(e);
+        if (pf.tipo === 'peliculas' && window._votoRelampagoVotadas) window._votoRelampagoVotadas.add(pf.cand.p.id);
+    }
+
+    function actualizarTarjetas(tipo, id, stats) {
+        document.querySelectorAll(TIPOS[tipo].selTarjeta(id)).forEach(card => {
+            const bl = card.querySelector('.btn-like'), bd = card.querySelector('.btn-dislike');
+            if (bl) bl.innerHTML = `<i class="fas fa-thumbs-up"></i> ${stats.likes}`;
+            if (bd) bd.innerHTML = `<i class="fas fa-thumbs-down"></i> ${stats.dislikes}`;
+            if (bl) bl.classList.toggle('votado', stats.userVoteType === 'LIKE');
+            if (bd) bd.classList.toggle('votado', stats.userVoteType === 'DISLIKE');
+        });
+    }
+
+    async function votar(nodo, tipoVoto) {
+        const pf = nodo._pf, cfg = TIPOS[pf.tipo], id = pf.cand.p.id;
+        bloquear(nodo, true);
+        try {
+            const r = await fetch(api() + cfg.votar(id), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...auth() },
+                body: JSON.stringify({ voteType: tipoVoto })
+            });
+            if (!r.ok) throw new Error(r.status);
+            const stats = await r.json();
+            pf.voto = tipoVoto;
+            pf.puntos = stats.pointsAwarded;
+            registrarHecha(pf);
+            actualizarTarjetas(pf.tipo, id, stats);
+            // Mismo aviso flotante ("Sumaste +10 puntos") que al votar desde la tarjeta del carrusel o el modal.
+            if (typeof mostrarPuntosGanados === 'function') mostrarPuntosGanados(stats.pointsAwarded);
+            if (window.loadHeaderUserInfo) window.loadHeaderUserInfo();
+            if (window.cargarVotosHoy) window.cargarVotosHoy(pf.tipo);
+            pintarGracias(nodo);
+        } catch (e) { error(nodo); }
+    }
+
+    async function esperar(nodo, valor) {
+        const pf = nodo._pf, id = pf.cand.p.id;
+        bloquear(nodo, true);
+        try {
+            const r = await fetch(`${api()}/movies/${id}/expectation`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...auth() },
+                body: JSON.stringify({ expecting: valor })
+            });
+            if (!r.ok) throw new Error(r.status);
+            const data = await r.json();
+            pf.voto = valor ? 'SI' : 'NO';
+            pf.puntos = data.pointsAwarded;
+            registrarHecha(pf);
+            if (window._pintarExpectativaCard) window._pintarExpectativaCard(id, data);
+            if (window.loadHeaderUserInfo) window.loadHeaderUserInfo();
+            pintarGracias(nodo);
+            // Igual que en las tarjetas del carrusel: un "Sí" ofrece el aviso de estreno.
+            if (valor === true && !data.notifyOnRelease && window._abrirModalAvisoEstreno) {
+                window._abrirModalAvisoEstreno(id, pf.cand.p.title);
+            }
+        } catch (e) { error(nodo); }
+    }
+
+    async function noLaVi(nodo) {
+        const pf = nodo._pf, cfg = TIPOS[pf.tipo], id = pf.cand.p.id;
+        bloquear(nodo, true);
+        try { await fetch(api() + cfg.omitir(id), { method: 'POST', headers: auth() }); } catch (e) {}
+        if (omitidasCache[pf.tipo]) omitidasCache[pf.tipo].add(id);
+        const e = leerEstado(); e.vistas.push(id); guardarEstado(e);   // no cuenta como respondida
+        enUso[pf.tipo].delete(id);
+        await cargarSiguiente(nodo);
+    }
+
+    async function cargarSiguiente(nodo) {
+        const pf = nodo._pf;
+        const cand = await elegir(pf.tipo, pf.fila, pf.modo);
+        if (!cand) {
+            if (leerEstado().hechas > 0) pintarCierre(nodo); else quitar(nodo);
+            return;
+        }
+        enUso[pf.tipo].add(cand.p.id);
+        pf.cand = cand; pf.voto = null; pf.puntos = null;
+        pintarPregunta(nodo);
+    }
+
+    function alTocar(nodo, ev) {
+        const b = ev.target.closest('[data-pf]');
+        if (!b || b.disabled) return;
+        ev.stopPropagation();
+        const pf = nodo._pf, cfg = TIPOS[pf.tipo], id = pf.cand.p.id, titulo = cfg.titulo(pf.cand.p);
+        switch (b.dataset.pf) {
+            case 'like': votar(nodo, 'LIKE'); break;
+            case 'dislike': votar(nodo, 'DISLIKE'); break;
+            case 'si': esperar(nodo, true); break;
+            case 'no': esperar(nodo, false); break;
+            case 'nola': noLaVi(nodo); break;
+            case 'detalle': cfg.detalle(id); break;
+            case 'comentar': cfg.detalle(id); setTimeout(() => cfg.hojaComentarios(), 800); break;
+            case 'recomendar': cfg.recomendar(id); break;
+            case 'resenar': if (cfg.resenar) cfg.resenar(id, titulo); break;
+            case 'compartir': cfg.compartir(id, titulo); break;
+            case 'siguiente': bloquear(nodo, true); enUso[pf.tipo].delete(id); cargarSiguiente(nodo); break;
+        }
+    }
+
+    // ---------- punto de entrada ----------
+    // Lo llaman renderCardsFila (películas) y renderCardsFilaSerie (series) cuando la fila termina de pintarse.
+    window.montarPreguntaFeed = async function (tipo, fila) {
+        try {
+            if (!TIPOS[tipo] || !fila || FILAS.indexOf(fila.key) === -1) return;
+            if (!window.matchMedia('(max-width: 768px)').matches) return;     // solo mobile por ahora
+            if (!token()) return;
+
+            const el = document.querySelector(TIPOS[tipo].selFila(fila.key));
+            if (!el || el.dataset.pfeed === '1') return;
+            el.dataset.pfeed = '1';
+
+            const modo = (tipo === 'peliculas' && fila.key === 'proximamente') ? 'expectativa' : 'voto';
+            const cand = await elegir(tipo, fila, modo);
+            if (!cand) return;
+
+            const nodo = document.createElement('div');
+            nodo.className = 'pfeed';
+            nodo._pf = { tipo, fila, modo, cand, voto: null, puntos: null };
+            enUso[tipo].add(cand.p.id);
+            pintarPregunta(nodo);
+            nodo.addEventListener('click', ev => alTocar(nodo, ev));
+            el.appendChild(nodo);
+        } catch (e) {}
+    };
+})();
+
+// ==============================================
+// DESPLAZAMIENTO AUTOMÁTICO DE LOS CARRUSELES (solo mobile)
+// ----------------------------------------------
+// Las filas (películas y series) avanzan solas, despacio, para dar movimiento e invitar a deslizar.
+// - Solo se mueven las filas que están a la vista (IntersectionObserver).
+// - Se frenan apenas el usuario toca/arrastra una fila y retoman tras REANUDAR_TRAS ms sin tocar.
+// - Al llegar al final esperan un instante y vuelven suave al principio.
+// - Se frenan con la pestaña oculta, con un modal abierto o si el sistema pide menos movimiento.
+// - Apagar a mano: window.carruselesAuto = false.
+// Mientras avanzan se suspende el scroll-snap (si no, "volvería" a la tarjeta anterior en cada paso);
+// se restituye cuando el usuario toca la fila.
+// ==============================================
+(function () {
+    const VELOCIDAD = 22;            // px por segundo
+    const PAUSA_EXTREMO = 1400;      // ms quieta al llegar al final (y al volver al principio)
+    const VUELTA_MS = 900;           // duración de la vuelta al principio
+    const REANUDAR_TRAS = 4000;      // ms sin tocar para que retome
+    const RETRASO_INICIAL = 1500;    // ms antes de que arranque una fila que entra a la vista
+    const MODALES = ['#modalPelicula', '#modalSerie', '#panelRecomendar', '#modalPublicacion', '#modalAvisoEstreno', '#modalMerecePunto'];
+
+    const mqMobile = window.matchMedia('(max-width: 768px)');
+    const mqQuieto = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const estado = new WeakMap();    // track -> estado propio
+    const visibles = new Set();
+    let ultimo = 0, rafId = 0, contador = 0;
+    window.carruselesAuto = true;
+
+    function hayModalAbierto() {
+        return MODALES.some(sel => {
+            const m = document.querySelector(sel);
+            return m && getComputedStyle(m).display !== 'none';
+        });
+    }
+    function globalPausa() {
+        return window.carruselesAuto === false || !mqMobile.matches || mqQuieto.matches || document.hidden || hayModalAbierto();
+    }
+
+    function restaurarSnap(track, e) {
+        if (!e.snapSuspendido) return;
+        track.style.scrollSnapType = '';
+        e.snapSuspendido = false;
+    }
+    function suspenderSnap(track, e) {
+        if (e.snapSuspendido) return;
+        track.style.scrollSnapType = 'none';
+        e.snapSuspendido = true;
+    }
+
+    function alTocar(track, e, ahora) {
+        e.tocando = true;
+        e.pos = null;
+        e.volviendo = null;
+        clearTimeout(e.timerSnap);
+    }
+    function alSoltar(track, e) {
+        e.tocando = false;
+        e.pos = null;
+        e.pausaHasta = performance.now() + REANUDAR_TRAS;
+        clearTimeout(e.timerSnap);
+        e.timerSnap = setTimeout(() => restaurarSnap(track, e), 900);   // deja terminar el envión del dedo
+    }
+
+    function preparar(track) {
+        if (estado.has(track)) return estado.get(track);
+        const e = { pos: null, pausaHasta: 0, volviendo: null, tocando: false, snapSuspendido: false, timerSnap: 0, factor: 0.85 + (contador++ % 3) * 0.15 };
+        estado.set(track, e);
+        ['touchstart', 'pointerdown', 'wheel'].forEach(n => track.addEventListener(n, () => alTocar(track, e), { passive: true }));
+        ['touchend', 'touchcancel', 'pointerup', 'pointercancel'].forEach(n => track.addEventListener(n, () => alSoltar(track, e), { passive: true }));
+        return e;
+    }
+
+    function paso(track, e, ahora, dt) {
+        if (e.tocando || ahora < e.pausaHasta) return;
+        const max = track.scrollWidth - track.clientWidth;
+        if (max < 8) return;                                   // nada que desplazar (cargando, vacía, o entra todo)
+        suspenderSnap(track, e);
+        if (e.volviendo) {
+            const k = Math.min(1, Math.max(0, (ahora - e.volviendo.t0) / VUELTA_MS));
+            e.pos = e.volviendo.desde * Math.pow(1 - k, 3);   // ease-out cúbico hacia 0
+            track.scrollLeft = e.pos;
+            if (k >= 1) { e.volviendo = null; e.pos = 0; e.pausaHasta = ahora + PAUSA_EXTREMO; }
+            return;
+        }
+        if (e.pos === null) e.pos = track.scrollLeft;
+        e.pos += VELOCIDAD * e.factor * dt;
+        if (e.pos >= max) {
+            e.pos = max;
+            track.scrollLeft = max;
+            e.pausaHasta = ahora + PAUSA_EXTREMO;
+            e.volviendo = { t0: e.pausaHasta, desde: max };
+            return;
+        }
+        track.scrollLeft = e.pos;
+    }
+
+    function tick(t) {
+        rafId = 0;
+        if (!visibles.size) return;
+        const dt = Math.min(0.05, Math.max(0, (t - ultimo) / 1000));
+        ultimo = t;
+        if (!globalPausa()) visibles.forEach(track => { try { paso(track, estado.get(track), t, dt); } catch (err) {} });
+        rafId = requestAnimationFrame(tick);
+    }
+    function arrancar() {
+        if (rafId || !visibles.size) return;
+        ultimo = performance.now();
+        rafId = requestAnimationFrame(tick);
+    }
+
+    const io = new IntersectionObserver(entradas => {
+        entradas.forEach(en => {
+            const track = en.target, e = preparar(track);
+            if (en.isIntersecting) {
+                if (!visibles.has(track)) e.pausaHasta = performance.now() + RETRASO_INICIAL + (contador % 3) * 500;
+                visibles.add(track);
+            } else {
+                visibles.delete(track);
+                restaurarSnap(track, e);
+                e.pos = null; e.volviendo = null;
+            }
+        });
+        arrancar();
+    }, { threshold: 0.6 });
+
+    // Las filas se crean dinámicamente: cada tanto se buscan las nuevas.
+    const vistas = new WeakSet();
+    function buscar() {
+        document.querySelectorAll('.fila-genero-track').forEach(track => {
+            if (vistas.has(track) || track.closest('#fila-busqueda, #fila-busqueda-serie')) return;
+            vistas.add(track);
+            io.observe(track);
+        });
+    }
+    setInterval(buscar, 1500);
+    if (document.readyState !== 'loading') buscar(); else document.addEventListener('DOMContentLoaded', buscar);
+})();
 
 // Contadores abreviados de los carruseles mobile (1.2K, 3M). El número real
 // queda en el botón (lo leen otras funciones); la versión corta va en data-n
@@ -284,6 +857,10 @@ window.generarTarjetasHTML = async function(peliculas) {
                                 <button class="btn-comentarios-card" onclick="event.stopPropagation(); window.abrirDetallePelicula(${pelicula.id})" title="Comentarios">
                                     <i class="fas fa-comment"></i> <span id="comentarios-card-${pelicula.id}" class="comentarios-count">0</span>
                                 </button>
+                            </div>
+                            <div class="card-invita" hidden>
+                                <span class="card-hoy" hidden></span>
+                                <button type="button" class="card-btn-invita" onclick="event.stopPropagation(); window.abrirDetallePelicula(${pelicula.id})">Sé el primero en comentar</button>
                             </div>`;
 
                         // Chips de la tarjeta horizontal (solo mobile): el año y, si corresponde, el estado. Un reestreno usa la
@@ -1006,6 +1583,9 @@ async function renderCardsFila(fila) {
                                     }
                                     if (typeof window.cargarEstadisticasExpectativa === 'function') {
                                         window.cargarEstadisticasExpectativa();
+                                    }
+                                    if (typeof window.montarPreguntaFeed === 'function') {
+                                        window.montarPreguntaFeed('peliculas', fila);
                                     }
                 }
 
@@ -2213,6 +2793,7 @@ window.votarPelicula = async function(movieId, tipo, event) {
 
         const stats = await response.json();
                 mostrarPuntosGanados(stats.pointsAwarded);
+                window.cargarVotosHoy('peliculas');
 
                 if (typeof window.loadHeaderUserInfo === 'function') {
                     window.loadHeaderUserInfo();
@@ -2311,6 +2892,7 @@ window.cargarEstadisticasVotacion = async function() {
     });
 
     await Promise.all(promesas);
+    window.cargarVotosHoy('peliculas');
 };
 
 // ==============================================

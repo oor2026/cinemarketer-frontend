@@ -66,6 +66,7 @@
         .inicio-catalogo-mobile { display: contents; }
         .pill-orden-img { display: none; }
         .card-m-chips, .card-m-resumen { display: none; }
+        .card-invita { display: none; }
         .modal-hero-capa, .modal-logo-barra { display: none; }
         .inicio-mision { display: none; }
         .inicio-switch-tipo { display: none; }
@@ -393,6 +394,97 @@
             .fila-genero-slide .expectativa-btn-si.activo { background: #2E9E5B !important; border-color: #2E9E5B !important; }
             .fila-genero-slide .expectativa-btn-no.activo { background: #6B7280 !important; border-color: #6B7280 !important; }
             .fila-genero-slide .card-expectativa-resumen { margin: 4px 0 0 !important; min-height: 0 !important; font-size: 11px !important; line-height: 14px; color: rgba(255, 255, 255, 0.8) !important; }
+            /* Contador en 0: el ícono queda solo, sin número (el espacio se conserva para que los tres íconos queden alineados). */
+            .fila-genero-slide .btn-like[data-n="0"]::after,
+            .fila-genero-slide .btn-dislike[data-n="0"]::after,
+            .fila-genero-slide .btn-comentarios-card[data-n="0"]::after { content: '\00a0' !important; }
+            /* Invitación: "N votaron hoy" + botón que lleva a comentar. Lo arma _actualizarInvitacionCard (feed-films.js). */
+            .fila-genero-slide .card-invita { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 2px; }
+            .fila-genero-slide .card-invita[hidden],
+            .fila-genero-slide .card-hoy[hidden] { display: none !important; }
+            .fila-genero-slide .card-hoy { font-size: 11px; line-height: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+            .fila-genero-slide .card-btn-invita {
+                box-sizing: border-box;
+                width: 100%;
+                max-width: 100%;
+                height: 28px;
+                padding: 0 8px;
+                border: 1.5px solid rgba(255, 255, 255, 0.75);
+                border-radius: 14px;
+                background: rgba(255, 255, 255, 0.14);
+                color: #fff;
+                font-family: inherit;
+                font-size: 10.5px;
+                font-weight: 700;
+                line-height: 1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                -webkit-tap-highlight-color: transparent;
+            }
+                        /* ===== PREGUNTA PARA VOS (tarjeta dentro de las filas; la arma montarPreguntaFeed en feed-films.js) =====
+               Con imagen (.pfeed-img): el póster o la imagen horizontal de la película es el fondo de toda la tarjeta, con un
+               degradé oscuro abajo que sostiene el texto y los botones (misma idea que las tarjetas póster del carrusel). */
+            .pfeed { position: relative; box-sizing: border-box; margin: 14px 12px 0; padding: 12px; border-radius: 16px; border: 1px solid #c9d6ef; background: #f3f7ff; color: #1b1d24; font-family: inherit; overflow: hidden; }
+            .pfeed.pfeed-ok { border-color: #8fc9a3; background: #effaf2; }
+            .pfeed [hidden] { display: none !important; }
+            .pfeed-cuerpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; cursor: pointer; }
+            .pfeed-rotulo { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #1a3a6b; }
+            .pfeed-titulo { margin: 0; font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; font-size: 16px; line-height: 1.2; font-weight: 700; color: #1b1d24; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+            .pfeed-titulo.grande { font-size: 17px; margin-top: 8px; -webkit-line-clamp: 3; }
+            .pfeed-sub { margin: 0; font-size: 13px; line-height: 1.3; color: #3a3f4b; }
+            .pfeed-social { margin: 0; font-size: 12px; line-height: 1.3; color: #5a5f6b; }
+            .pfeed-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+            .pfeed-btn { flex: 1 1 0; min-width: 0; height: 38px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 19px; border: 1.5px solid #16264d; background: #fff; color: #16264d; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+            .pfeed-btn.principal { background: #16264d; color: #fff; }
+            .pfeed-btn:disabled { opacity: 0.55; }
+            .pfeed-ok .pfeed-btn { border-color: #1f7a45; color: #1f7a45; }
+            .pfeed-ok .pfeed-btn.principal { background: #1f7a45; color: #fff; }
+            .pfeed-link { display: block; margin: 8px 0 0; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #5a5f6b; text-decoration: underline; }
+            .pfeed-error { margin: 8px 0 0; font-size: 12px; color: #c62828; }
+            .pfeed-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 12px; color: #5a5f6b; }
+            .pfeed-dots { display: inline-flex; align-items: center; gap: 5px; }
+            .pfeed-dots i { display: block; width: 18px; height: 5px; border-radius: 3px; background: #d6dbe8; }
+            .pfeed-dots i.hecha { background: #16264d; }
+            .pfeed-ok .pfeed-dots i.hecha { background: #1f7a45; }
+            .pfeed-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            .pfeed-puntos { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #7a5d00; }
+            .pfeed-puntos::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: #ffc83d; }
+            .pfeed-puntos.sin::before { display: none; }
+            .pfeed-ya { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #5a5f6b; }
+            .pfeed-siguiente { display: inline-flex; align-items: center; gap: 6px; padding: 6px 2px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; color: #1f7a45; }
+            .pfeed-compartir { position: absolute; top: 10px; left: 10px; z-index: 2; width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1.5px solid rgba(255, 255, 255, 0.85); border-radius: 50%; background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 14px; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); -webkit-tap-highlight-color: transparent; }
+            .pfeed-ok:not(.pfeed-img) { padding-top: 54px; }
+            .pfeed-ok:not(.pfeed-img) .pfeed-compartir { border-color: #1f7a45; background: #fff; color: #1f7a45; }
+            /* Con imagen de fondo */
+            .pfeed.pfeed-img {
+                min-height: 250px;
+                display: flex;
+                flex-direction: column;
+                justify-content: flex-end;
+                padding: 56px 14px 12px;
+                border: 0;
+                color: #fff;
+                background: linear-gradient(to top, rgba(10, 12, 22, 0.96) 0%, rgba(10, 12, 22, 0.84) 42%, rgba(10, 12, 22, 0.3) 74%, rgba(10, 12, 22, 0.08) 100%), var(--pf-img) center 18% / cover no-repeat, #1b1d24;
+                box-shadow: 0 10px 18px -10px rgba(22, 38, 77, 0.55);
+            }
+            .pfeed-img .pfeed-rotulo { color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-titulo { font-size: 21px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-titulo.grande { font-size: 18px; margin-top: 4px; }
+            .pfeed-img .pfeed-sub { font-size: 14px; color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-social { color: rgba(255, 255, 255, 0.78); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-btn { border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.14); color: #fff; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+            .pfeed-img .pfeed-btn.principal { border-color: #fff; background: #fff; color: #16264d; }
+            .pfeed.pfeed-ok.pfeed-img .pfeed-btn { border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.14); color: #fff; }
+            .pfeed.pfeed-ok.pfeed-img .pfeed-btn.principal { border-color: #2fbf71; background: #2fbf71; color: #fff; }
+            .pfeed-img .pfeed-link { color: rgba(255, 255, 255, 0.85); }
+            .pfeed-img .pfeed-error { color: #ffb4ab; }
+            .pfeed-img .pfeed-pie { color: rgba(255, 255, 255, 0.8); }
+            .pfeed-img .pfeed-dots i { background: rgba(255, 255, 255, 0.3); }
+            .pfeed-img .pfeed-dots i.hecha { background: #fff; }
+            .pfeed-img .pfeed-puntos { color: #ffd66b; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-ya { color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+            .pfeed-img .pfeed-siguiente { color: #fff; }
             /* Esqueleto de carga: mismo tamaño y forma que la tarjeta, para que no "salte" al llegar los datos. */
             .fila-genero-skeleton { box-sizing: border-box; display: block; aspect-ratio: 2 / 3; padding: 0; border: 0 !important; border-radius: 16px !important; box-shadow: none !important; overflow: hidden; }
             .fila-genero-skeleton .sk-poster { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; }
