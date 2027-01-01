@@ -16,7 +16,7 @@
     if (window._carruselGeneroCargado) return;
     window._carruselGeneroCargado = true;
 
-    var ESPERA = window._cgEspera || 2000;     // quieto este tiempo → arranca el tráiler
+    var ESPERA = window._cgEspera || 1500;     // quieto este tiempo → arranca el tráiler
     var MAX_MS = 45000;                        // un tráiler suena a lo sumo este tiempo seguido
     var UMBRAL = 0.85;                         // cuánto de la tarjeta tiene que verse
 
