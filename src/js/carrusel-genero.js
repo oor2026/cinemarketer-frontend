@@ -16,7 +16,7 @@
     if (window._carruselGeneroCargado) return;
     window._carruselGeneroCargado = true;
 
-    var ESPERA = window._cgEspera || 1500;     // quieto este tiempo → arranca el tráiler
+    var ESPERA = window._cgEspera || 1200;     // quieto este tiempo → arranca el tráiler
     var MAX_MS = 45000;                        // un tráiler suena a lo sumo este tiempo seguido
     var UMBRAL = 0.85;                         // cuánto de la tarjeta tiene que verse
 
@@ -44,6 +44,11 @@
             '  .cg-box iframe { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; aspect-ratio: auto !important; transform: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; display: block !important; pointer-events: none; }',
             '  .cg-grad { z-index: 2; pointer-events: none; background: linear-gradient(to top, rgba(10, 12, 22, .96) 0%, rgba(10, 12, 22, .84) 42%, rgba(10, 12, 22, .3) 74%, rgba(10, 12, 22, .08) 100%); }',
             '  .cg-card .pfeed-cuerpo, .cg-card .pfeed-botones, .cg-card .pfeed-link { position: relative; z-index: 3; }',
+            /* Con el tráiler a la vista se van los textos (queda solo Te banco / No te banco / No la vi) y el degradé se aligera */
+            '  .cg-card .pfeed-cuerpo { transition: opacity .4s ease; }',
+            '  .cg-card .cg-grad { transition: opacity .4s ease; }',
+            '  .cg-card .cg-vid.cg-on ~ .pfeed-cuerpo { opacity: 0; }',
+            '  .cg-card .cg-vid.cg-on ~ .cg-grad { opacity: .55; }',
             '  .cg-card .pfeed-link { align-self: flex-start; }',
             '  .cg-sonido { position: absolute; top: 10px; right: 10px; z-index: 4; width: 34px; height: 34px; padding: 0; display: none; align-items: center; justify-content: center; border: 1.5px solid rgba(255, 255, 255, .85); border-radius: 50%; background: rgba(0, 0, 0, .35); color: #fff; font-size: 14px; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }',
             '  .cg-card.cg-reproduciendo .cg-sonido { display: flex; }',
@@ -305,7 +310,11 @@
         actual = a;
         depurar(card, a);
         // si YouTube no avisa que está reproduciendo, se muestra igual pasado un rato
-        a.respaldo = setTimeout(function () { if (actual === a) cont.classList.add('cg-on'); }, 3000);
+        a.respaldo = setTimeout(function () {
+            if (actual !== a) return;
+            if (!a.recibido) { cont.classList.add('cg-on'); return; }          // YouTube no avisa nada: se muestra igual
+            setTimeout(function () { if (actual === a && a.estado !== 1) { card.classList.add('cg-sin'); detener(); } }, 4000);   // avisa pero no reproduce: se descarta
+        }, 3500);
         a.maxT = setTimeout(function () { if (actual === a) detener(); }, MAX_MS);
     }
 
@@ -390,8 +399,16 @@
         if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
         if (!d) return;
         var estado = d.event === 'onStateChange' ? d.info : (d.info && d.info.playerState);
+        actual.recibido = true;
         if (estado !== undefined) actual.estado = estado;
+        // el video se muestra recién cuando YouTube avisa que está REPRODUCIENDO: así no se ve nunca el botón de pausa/play ni la carga
         if (estado === 1) actual.vid.classList.add('cg-on');
+        // si se pausa solo (el navegador lo frena), se vuelve a lanzar; si sigue parado, se vuelve al póster
+        if (estado === 2 && actual.vid.classList.contains('cg-on')) {
+            mensaje(actual.frame, 'playVideo');
+            var ap = actual;
+            setTimeout(function () { if (actual === ap && ap.estado !== 1) detener(); }, 1500);
+        }
         if (d.event === 'onError') { actual.card.classList.add('cg-sin'); actual.estado = 'error ' + d.info; detener(); }
     });
 
