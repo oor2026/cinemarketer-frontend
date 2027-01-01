@@ -32,7 +32,7 @@
                    dur: 'modalDuracion', idioma: 'modalIdioma', fecha: 'modalFecha', sinopsis: 'modalSinopsis',
                    generos: 'modalGeneros', watch: 'btnWatchlistModal', verMas: 'verMasCount',
                    expect: 'modalExpectativa', titulo: 'modalTitulo', hero: 'modalAccionesHero',
-                   dondeVerla: 'btnDondeVerlaModal', elenco: 'elencoSeccion', lista: 'comentariosLista', titCom: 'comentariosTitulo', textarea: 'nuevoComentario' }
+                   dondeVerla: 'btnDondeVerlaModal', elenco: 'elencoSeccion', lista: 'comentariosLista', titCom: 'comentariosTitulo', textarea: 'nuevoComentario', area: 'areaEscritura', teaser: 'comentarioTeaser', spoilerToggle: 'spoilerToggle', poster: 'modalPoster' }
         },
         serie: {
             tipo: 'serie', modal: 'modalSerie', sfx: 'Serie', esSerie: true,
@@ -43,7 +43,7 @@
                    dur: 'modalTemporadasSerie', idioma: 'modalIdiomaSerie', fecha: 'modalFechaSerie', sinopsis: 'modalSinopsisSerie',
                    generos: 'modalGenerosSerie', watch: 'btnWatchlistModalSerie', verMas: 'verMasCountSerie',
                    expect: null, titulo: 'modalTituloSerie', hero: 'modalAccionesHeroSerie',
-                   dondeVerla: 'btnDondeVerlaModalSerie', elenco: 'elencoSeccionSerie', lista: 'comentariosListaSerie', titCom: 'comentariosTituloSerie', textarea: 'nuevoComentarioSerie' }
+                   dondeVerla: 'btnDondeVerlaModalSerie', elenco: 'elencoSeccionSerie', lista: 'comentariosListaSerie', titCom: 'comentariosTituloSerie', textarea: 'nuevoComentarioSerie', area: 'areaEscrituraSerie', teaser: 'comentarioTeaserSerie', spoilerToggle: 'spoilerToggleSerie', poster: 'modalPosterSerie' }
         }
     };
 
@@ -194,28 +194,88 @@
 
             /* ---------- Comentarios: una sola caja, con el destacado primero ---------- */
             '  ' + P + ' .md-dest { display: none !important; }',
-            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) { background: #fff !important; border: 1px solid #ececf1 !important; border-radius: 16px !important; padding: .9rem .95rem .5rem !important; margin: 0 !important; width: auto !important; max-width: 100% !important; box-sizing: border-box !important; align-self: stretch; position: relative; box-shadow: 0 1px 6px rgba(20, 20, 40, .06); }',
-            '  ' + P + ' .modal-fila-boton { background: transparent !important; border: 0 !important; padding: 0 0 .75rem !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: .4rem .1rem .2rem !important; margin: 0 !important; width: auto !important; max-width: 100% !important; box-sizing: border-box !important; align-self: stretch; position: relative; box-shadow: none; }',
             '  ' + P + ' .modal-fila-comentarios .comentarios-seccion-titulo { display: none !important; }',
-            '  .md-com-tit { display: flex; align-items: center; gap: .45rem; min-height: 1.5rem; margin: 0 0 .5rem; font-size: 1rem; font-weight: 800; color: #1c1c28; }',
+            '  .md-com-tit { display: flex; align-items: center; gap: .45rem; min-height: 1.5rem; margin: 0 0 .7rem; font-size: 1.1rem; font-weight: 800; color: #1c1c28; }',
             '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-com-tit { display: none; }',
-            '  .md-cnt { font-size: .72rem; font-weight: 700; background: #f0f0f5; color: #666; border-radius: 99px; padding: .1rem .5rem; }',
+            '  .md-cnt { font-size: .72rem; font-weight: 700; background: #fdf0ef; color: #c0392b; border-radius: 99px; padding: .12rem .55rem; }',
             '  .md-cnt:empty { display: none; }',
-            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .spoiler-switch-row { position: absolute !important; top: .8rem; right: .95rem; height: 1.5rem; width: auto !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: flex-end; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .spoiler-switch-row { position: absolute !important; top: .35rem; right: .1rem; height: 1.5rem; width: auto !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: flex-end; }',
             '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentarios-lista { display: flex !important; flex-direction: column; max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }',
-            '  ' + P + ' .comentario-item { background: transparent !important; border: 0 !important; border-top: .5px solid #ececf1 !important; border-radius: 0 !important; margin: 0 !important; padding: .75rem 0 !important; }',
-            '  ' + P + ' .comentario-item:first-child { border-top: 0 !important; }',
-            '  ' + P + ' .comentario-item.md-destacado { order: -1; background: #fdf0ef !important; border: .5px solid #f0c4be !important; border-radius: 12px !important; padding: .8rem !important; margin: 0 0 .5rem !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item { background: transparent !important; border: 0 !important; border-top: .5px solid #ececf1 !important; border-radius: 0 !important; margin: 0 !important; padding: .75rem 0 !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item:first-child { border-top: 0 !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item.md-destacado { order: -1; background: #fdf0ef !important; border: 0 !important; border-radius: 14px !important; padding: .85rem .85rem .75rem !important; margin: 0 0 .9rem !important; }',
+            /* Burbujas para el resto (solo en la vista previa; la hoja completa conserva su diseño) */
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item { gap: .6rem !important; padding: .7rem .8rem .6rem !important; border-top: 0 !important; margin: 0 0 .55rem !important; box-sizing: border-box; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item:not(.md-destacado) { background: #f3f3f7 !important; border-radius: 14px !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-avatar img, ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-avatar > div { width: 30px !important; height: 30px !important; font-size: .75rem !important; }',
+            /* Acciones compactas: solo íconos y números; en el destacado, pastillas con texto */
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-contenido button[title="Te banco"] > span:last-child, ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-contenido button[title="¡Merecés un punto!"] > span:last-child { display: none !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .md-destacado .comentario-contenido button[title="Te banco"] > span:last-child { display: inline !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .md-destacado .comentario-contenido button[title="Te banco"], ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .md-destacado .comentario-contenido button[title="¡Merecés un punto!"], ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .md-destacado .comentario-contenido button[title="Responder"] { background: #fff !important; border: .5px solid #d9d9e2 !important; border-radius: 99px !important; padding: .28rem .65rem !important; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-contenido button[data-active="true"] { background: #fdf0ef !important; border-color: #f0b8b3 !important; }',
+            /* Caja para escribir (arriba de todo) */
+            '  .md-comp { display: flex; align-items: center; gap: .6rem; background: #f3f3f7; border-radius: 28px; padding: .35rem .35rem .35rem .45rem; margin: 0 0 .9rem; cursor: text; }',
+            '  .md-comp-av { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #c0392b; color: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: .8rem; }',
+            '  .md-comp-av img { width: 100%; height: 100%; object-fit: cover; display: block; }',
+            '  .md-comp-tx { flex: 1; font-size: .9rem; color: #8b8b99; }',
+            '  .md-comp-send { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: #c0392b; color: #fff; font-size: .9rem; cursor: pointer; }',
+            '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-comp:not(.md-comp-sheet), ' + P + ' .modal-fila-comentarios.md-sin-com .md-comp:not(.md-comp-sheet) { display: none; }',
+            '  .md-comp-sheet { display: none; }',
+            '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-comp-sheet { display: flex; margin: .6rem .9rem calc(env(safe-area-inset-bottom, 0px) + .7rem); }',
+            '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-chips { display: none !important; }',
+            /* En la hoja completa la caja vieja de escribir se reemplaza por la barra de arriba; al escribir se muestra como hoja corta. */
+            '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed:not(.md-escribiendo) #areaEscritura, ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed:not(.md-escribiendo) #areaEscrituraSerie { display: none !important; }',
+            /* ---------- Hoja corta para escribir (sirve para cualquier caso) ---------- */
+            '  .md-esc-fondo { display: none; }',
+            '  .md-esc-grip, .md-esc-head, .md-esc-chips, .md-esc-sp { display: none; }',
+            '  ' + P + ' .modal-fila-comentarios.md-escribiendo .md-esc-fondo { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1; }',
+            '  ' + P + ' .md-escribiendo #areaEscritura, ' + P + ' .md-escribiendo #areaEscrituraSerie { position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 2; display: block; background: #fff; border-radius: 18px 18px 0 0; padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 12px) !important; margin: 0 !important; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); max-height: 90vh; overflow-y: auto; box-sizing: border-box; }',
+            '  ' + P + ' .md-escribiendo .md-esc-grip { display: block; width: 38px; height: 4px; border-radius: 2px; background: #d6d6dd; margin: 2px auto 10px; }',
+            '  ' + P + ' .md-escribiendo .md-esc-head { display: flex; align-items: center; gap: .7rem; margin: 0 0 .7rem; }',
+            '  .md-esc-pst { flex: none; width: 38px; height: 56px; border-radius: 6px; object-fit: cover; background: #3b3b4f; }',
+            '  .md-esc-ti { flex: 1; min-width: 0; }',
+            '  .md-esc-ti b { display: block; font-size: .95rem; font-weight: 700; color: #1c1c28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+            '  .md-esc-ti span { font-size: .8rem; color: #666; }',
+            '  .md-esc-x { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #f0f0f5; color: #666; font-size: 1rem; cursor: pointer; }',
+            '  ' + P + ' .md-escribiendo .md-esc-chips.md-on { display: flex; gap: .4rem; overflow-x: auto; margin: 0 0 .7rem; scrollbar-width: none; }',
+            '  .md-esc-chip { flex: none; background: #fff; border: 1px solid #d9d9e2; border-radius: 99px; padding: .32rem .75rem; font-size: .78rem; font-weight: 600; color: #555; cursor: pointer; }',
+            '  .md-esc-chip.md-on { background: #fdf0ef; border-color: #f0b8b3; color: #c0392b; }',
+            '  ' + P + ' .md-escribiendo .textarea-wrapper { display: flex !important; flex-direction: column !important; border: 1px solid #c0392b !important; border-radius: 14px !important; padding: .6rem .75rem .5rem !important; overflow: visible !important; background: #fff !important; }',
+            '  ' + P + ' .md-escribiendo .textarea-input-col { order: 1; position: relative; }',
+            '  ' + P + ' .md-escribiendo .textarea-input-col textarea { min-height: 96px; font-size: 1rem !important; padding: .1rem 0 1.4rem !important; resize: none !important; border: 0 !important; background: transparent !important; }',
+            '  ' + P + ' .md-escribiendo .textarea-emoji-col { order: 2; flex-direction: row !important; justify-content: flex-start !important; gap: .8rem; border: 0 !important; border-top: .5px solid #ececf1 !important; background: transparent !important; padding: .45rem 0 0 !important; margin-top: .3rem; }',
+            '  ' + P + ' .md-escribiendo .caracteres-restantes { background: transparent !important; padding: 0 !important; font-size: .72rem !important; }',
+            '  ' + P + ' .md-escribiendo .md-esc-sp { display: flex; align-items: center; gap: .5rem; font-size: .82rem; color: #666; margin: .7rem 0; cursor: pointer; }',
+            '  .md-esc-sw { width: 30px; height: 17px; border-radius: 9px; background: #d0d0d8; position: relative; transition: background .2s; }',
+            '  .md-esc-sw:after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform .2s; }',
+            '  .md-esc-sw.md-on { background: #6c63ff; }',
+            '  .md-esc-sw.md-on:after { transform: translateX(13px); }',
+            /* Modo spoiler: los botones de enviar toman el violeta del interruptor */
+            '  ' + P + ' .modal-fila-comentarios.md-spoiler .md-comp-send, ' + P + ' .modal-fila-comentarios.md-spoiler .md-cta, ' + P + ' .modal-fila-comentarios.md-spoiler.md-escribiendo .btn-enviar:not(:disabled) { background: #6c63ff !important; }',
+            '  ' + P + ' .modal-fila-comentarios.md-spoiler.md-escribiendo .textarea-wrapper { border-color: #6c63ff !important; }',
+            /* El header superior NO cambia de color en modo spoiler (tapaba el póster): se deja igual que sin spoiler */
+            '  ' + P + ' .modal-header.spoiler-mode { background-color: rgba(11, 15, 28, var(--barra-fondo, 0)) !important; background-image: linear-gradient(to bottom, rgba(0, 0, 0, calc(0.5 * (1 - var(--barra-fondo, 0)))), rgba(0, 0, 0, 0)) !important; }',
+            '  ' + P + ' .md-escribiendo .comentario-botones { display: block !important; width: 100%; }',
+            '  ' + P + ' .md-escribiendo .btn-cancelar { display: none !important; }',
+            '  ' + P + ' .md-escribiendo .btn-enviar { display: flex !important; align-items: center; justify-content: center; gap: .5rem; width: 100% !important; margin: 0 !important; padding: .8rem !important; border-radius: 26px !important; background: #c0392b !important; color: #fff !important; font-size: .95rem !important; font-weight: 700 !important; }',
+            '  ' + P + ' .md-escribiendo .btn-enviar:disabled { background: #d6d6dd !important; }',
+            /* Enlace «Ver N comentarios más»: solo si hay más de los que se ven */
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .ver-mas-comentarios { border: 0 !important; background: none !important; color: #666 !important; font-size: .85rem !important; font-weight: 600 !important; padding: .3rem 0 .5rem !important; margin: 0 !important; display: flex; align-items: center; justify-content: center; gap: .35rem; }',
+            '  ' + P + ' .modal-fila-comentarios .ver-mas-comentarios.md-sin-mas { display: none !important; }',
+            '  ' + P + ' .ver-mas-comentarios [id^="verMasCount"] { display: none !important; }',
+            /* Botón de abajo («Escribí un comentario…»): sobra con la caja de arriba */
+            '  ' + P + ' .modal-fila-boton { display: none !important; }',
+            '  .md-cta { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; background: #c0392b; color: #fff; border: 0; border-radius: 28px; padding: .75rem; font-size: .9rem; font-weight: 700; margin: .8rem 0 .3rem; cursor: pointer; }',
             '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentario-item.md-oculto { display: none !important; }',
             '  .md-badge-dest { display: inline-flex; align-items: center; gap: .3rem; font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #c0392b; margin: 0 0 .3rem; }',
             '  ' + P + ' .sin-comentarios.md-vacio { background: transparent !important; border: 0 !important; font-style: normal !important; padding: .4rem 0 .2rem !important; margin: 0 !important; color: #555 !important; }',
             '  .md-vacio-ic { width: 48px; height: 48px; border-radius: 50%; background: #fdf0ef; color: #c0392b; display: flex; align-items: center; justify-content: center; margin: 0 auto .55rem; font-size: 1.3rem; }',
             '  .md-vacio b { display: block; font-size: .95rem; color: #1c1c28; }',
             '  .md-vacio span { display: block; font-size: .82rem; color: #666; margin-top: .15rem; }',
-            '  .md-chips { display: none; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: .2rem 0 .8rem; }',
+            '  .md-chips { display: none; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: .2rem 0 .4rem; }',
             '  .md-chips.md-on { display: flex; }',
             '  .md-chip-ini { background: #fff; border: 1px solid #d9d9e2; border-radius: 99px; padding: .32rem .75rem; font-size: .78rem; font-weight: 600; color: #444; cursor: pointer; }',
-            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .ver-mas-comentarios { border: .5px solid #f0b8b3 !important; border-radius: 10px !important; padding: .6rem !important; margin: .5rem 0 .7rem !important; }',
 
             /* Estrenos futuros: no hay opinión que medir todavía. */
             '  ' + P + '.md-upcoming .md-nota, ' + P + '.md-upcoming .md-card, ' + P + '.md-upcoming .md-dest, ' + P + '.md-upcoming .modal-body > .modal-acciones { display: none !important; }',
@@ -341,6 +401,68 @@
             mt.className = 'md-com-tit';
             mt.innerHTML = 'Comentarios<span class="md-cnt" id="mdCnt' + s + '"></span>';
             tc.parentNode.insertBefore(mt, tc);
+            // Caja para escribir: abre la hoja completa con el teclado
+            var cp = document.createElement('div');
+            cp.className = 'md-comp';
+            cp.id = 'mdComp' + s;
+            cp.innerHTML = '<div class="md-comp-av"><i class="fas fa-user"></i></div><span class="md-comp-tx">¿Qué te pareció?</span><button type="button" class="md-comp-send" aria-label="Comentar"><i class="fas fa-paper-plane"></i></button>';
+            cp.addEventListener('click', function () { cfg.abrirSheet(true); });
+            tc.parentNode.insertBefore(cp, tc);
+        }
+        // Hoja corta para escribir: se agrega cabecera, chips y spoiler a la caja de siempre (no se reemplaza nada de lo suyo)
+        var area = $(cfg.ids.area);
+        var filaC = area && area.closest ? area.closest('.modal-fila-comentarios') : null;
+        if (area && filaC && !area.querySelector('.md-esc-head')) {
+            var grip = document.createElement('div'); grip.className = 'md-esc-grip';
+            var head = document.createElement('div'); head.className = 'md-esc-head';
+            head.innerHTML = '<img class="md-esc-pst" alt=""><div class="md-esc-ti"><b></b><span></span></div><button type="button" class="md-esc-x" aria-label="Cerrar"><i class="fas fa-times"></i></button>';
+            head.querySelector('.md-esc-x').addEventListener('click', function () { cerrarEscribir(); });
+            var ec = document.createElement('div'); ec.className = 'md-esc-chips';
+            ['Me encantó', 'Esperaba más', 'Para ver en cine'].forEach(function (t) {
+                var b = document.createElement('button');
+                b.type = 'button'; b.className = 'md-esc-chip'; b.textContent = t;
+                b.addEventListener('click', function () { rellenarEscritura(tipo, t); });
+                ec.appendChild(b);
+            });
+            var sp = document.createElement('div'); sp.className = 'md-esc-sp';
+            sp.innerHTML = '<div class="md-esc-sw"></div><span>Contiene spoiler</span>';
+            sp.addEventListener('click', function () {
+                var f = cfg.esSerie ? window.toggleModoSpoilerSerie : window.toggleModoSpoiler;
+                if (f) f();
+            });
+            area.insertBefore(ec, area.firstChild);
+            area.insertBefore(head, area.firstChild);
+            area.insertBefore(grip, area.firstChild);
+            var acc = area.querySelector('.comentario-acciones');
+            if (acc) area.insertBefore(sp, acc); else area.appendChild(sp);
+            var be = area.querySelector('.btn-enviar');
+            if (be) be.innerHTML = '<i class="fas fa-paper-plane"></i> Publicar';
+            var tg = $(cfg.ids.spoilerToggle);
+            if (tg && typeof MutationObserver !== 'undefined') {
+                var pintarSw = function () { var on = tg.classList.contains('activo'); sp.querySelector('.md-esc-sw').classList.toggle('md-on', on); filaC.classList.toggle('md-spoiler', on); };
+                new MutationObserver(pintarSw).observe(tg, { attributes: true, attributeFilter: ['class'] });
+                pintarSw();
+            }
+            // En la hoja completa de comentarios, la barra «¿Qué te pareció?» abre la hoja corta
+            var bar = document.createElement('div');
+            bar.className = 'md-comp md-comp-sheet';
+            bar.innerHTML = '<div class="md-comp-av"><i class="fas fa-user"></i></div><span class="md-comp-tx">¿Qué te pareció?</span><button type="button" class="md-comp-send" aria-label="Comentar"><i class="fas fa-paper-plane"></i></button>';
+            bar.addEventListener('click', function () { abrirEscribir(tipo); });
+            filaC.appendChild(bar);
+        }
+
+        // «Ver N comentarios más»: se conserva el contador de siempre (oculto) y se muestra solo lo que falta ver
+        var vl = lista_(cfg) && lista_(cfg).parentNode && lista_(cfg).parentNode.querySelector('.ver-mas-comentarios');
+        if (vl && !vl.querySelector('.md-mas')) {
+            var cnt = vl.querySelector('[id^="verMasCount"]');
+            vl.innerHTML = '';
+            if (cnt) vl.appendChild(cnt);
+            var mas = document.createElement('span');
+            mas.className = 'md-mas';
+            vl.appendChild(mas);
+            var ch = document.createElement('i');
+            ch.className = 'fas fa-chevron-down';
+            vl.appendChild(ch);
         }
         var lista = $(cfg.ids.lista);
         if (lista && lista.parentNode) {
@@ -355,6 +477,13 @@
                 b.addEventListener('click', function () { arrancarComentario(tipo, t); });
                 chips.appendChild(b);
             });
+            var cta = document.createElement('button');
+            cta.type = 'button';
+            cta.className = 'md-cta';
+            cta.innerHTML = '<i class="fas fa-pen"></i>Escribí el primer comentario';
+            cta.addEventListener('click', function () { cfg.abrirSheet(true); });
+            chips.style.flexDirection = 'row';
+            chips.appendChild(cta);
             lista.parentNode.insertBefore(chips, lista.nextSibling);
             if (typeof MutationObserver !== 'undefined') {
                 new MutationObserver(function () { marcarComentarios(tipo); }).observe(lista, { childList: true });
@@ -365,6 +494,8 @@
         refrescar(tipo);
         return true;
     }
+
+    function lista_(cfg) { return $(cfg.ids.lista); }
 
     function observar(tipo, modal) {
         var cfg = CFG[tipo];
@@ -466,6 +597,8 @@
 
         pintarBotonTrailer(tipo);
 
+        var hav = $('headerAvatar'), cav = $('mdComp' + s) && $('mdComp' + s).querySelector('.md-comp-av');
+        if (hav && cav && cav.getAttribute('data-src') !== hav.innerHTML) { cav.innerHTML = hav.innerHTML; cav.setAttribute('data-src', hav.innerHTML); }
         var cn = $('mdCnt' + s), vmc = ids.verMas && $(ids.verMas);
         if (cn && vmc) { var nn = num(vmc.textContent); cn.textContent = nn > 0 ? String(nn) : ''; }
 
@@ -811,7 +944,7 @@
             if (esD && cont && !b) {
                 b = document.createElement('div');
                 b.className = 'md-badge-dest';
-                b.innerHTML = '<i class="fas fa-star"></i>Destacado';
+                b.innerHTML = '<i class="fas fa-star"></i>Lo más destacado';
                 cont.insertBefore(b, cont.firstChild);
             } else if (!esD && b) b.parentNode.removeChild(b);
             if (esD) visibles++;
@@ -829,18 +962,112 @@
             vacio.innerHTML = '<div class="md-vacio-ic"><i class="fas fa-comment-dots"></i></div><b>Todavía nadie comentó</b><span>Abrí la conversación: ¿qué te pareció?</span>';
         }
         if (chips) chips.classList.toggle('md-on', hayVacio);
+        var fila = lista.closest ? lista.closest('.modal-fila-comentarios') : null;
+        if (fila) fila.classList.toggle('md-sin-com', hayVacio);
+        // «Ver N comentarios más»: solo los que no se ven en la vista previa
+        var vl = lista.parentNode && lista.parentNode.querySelector('.ver-mas-comentarios');
+        if (vl) {
+            var restan = Math.max(0, items.length - visibles);
+            var mas = vl.querySelector('.md-mas');
+            if (mas) mas.textContent = 'Ver ' + restan + (restan === 1 ? ' comentario más' : ' comentarios más');
+            vl.classList.toggle('md-sin-mas', restan === 0);
+        }
     }
 
-    function arrancarComentario(tipo, texto) {
-        var cfg = CFG[tipo];
-        cfg.abrirSheet(true);
-        setTimeout(function () {
-            var ta = $(cfg.ids.textarea);
-            if (!ta) return;
+    function arrancarComentario(tipo, texto) { abrirEscribir(tipo, texto); }
+
+    // ------------------------------------------------------------------ hoja corta para escribir
+    // Es la MISMA caja de escritura de siempre (textarea, emoji, GIF, contador, enviar): solo cambia cómo se ve. Se abre como
+    // hoja inferior sobre el modal o sobre la hoja completa de comentarios, y al publicar se cierra sola.
+    var escribiendo = null;   // { tipo, fila, area, fondo, obs, vv, onVv }
+
+    function rellenarEscritura(tipo, texto) {
+        var cfg = CFG[tipo], ta = $(cfg.ids.textarea);
+        if (!ta) return;
+        var chips = ['Me encantó', 'Esperaba más', 'Para ver en cine'];
+        var actual = ta.value.trim();
+        if (actual === '' || chips.indexOf(actual) !== -1) {
             ta.value = texto + ' ';
             try { ta.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-            if (ta.focus) ta.focus();
-        }, 350);
+        }
+        var area = $(cfg.ids.area);
+        var cs = area ? area.querySelectorAll('.md-esc-chip') : [];
+        for (var i = 0; i < cs.length; i++) cs[i].classList.toggle('md-on', cs[i].textContent === texto && ta.value.trim() === texto);
+        if (ta.focus) ta.focus();
+        try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
+    }
+
+    function abrirEscribir(tipo, texto) {
+        var cfg = CFG[tipo];
+        if (escribiendo) { if (texto) rellenarEscritura(tipo, texto); return true; }
+        var area = $(cfg.ids.area);
+        var fila = area && area.closest ? area.closest('.modal-fila-comentarios') : null;
+        if (!area || !fila || !area.querySelector('.md-esc-head')) return false;
+
+        // cabecera: póster, título y una frase según haya o no comentarios
+        var vacio = fila.classList.contains('md-sin-com');
+        var img = area.querySelector('.md-esc-pst'), po = $(cfg.ids.poster), tn = $(cfg.ids.titulo);
+        if (img) { var src = po && po.getAttribute('src'); if (src) img.src = src; img.style.display = src ? '' : 'none'; }
+        area.querySelector('.md-esc-ti b').textContent = tn ? tn.textContent : '';
+        area.querySelector('.md-esc-ti span').textContent = vacio ? 'Sé la primera persona en opinar' : 'Sumá tu opinión';
+        area.querySelector('.md-esc-chips').classList.toggle('md-on', vacio);
+
+        var bE = area.querySelector('.btn-enviar');
+        if (bE && !bE.querySelector('.fa-paper-plane')) bE.innerHTML = '<i class="fas fa-paper-plane"></i> Publicar';   // el original restaura el texto plano al terminar de enviar
+        fila.classList.add('md-escribiendo');
+        var fondo = document.createElement('div');
+        fondo.className = 'md-esc-fondo';
+        fondo.addEventListener('click', function () { cerrarEscribir(); });
+        fila.appendChild(fondo);
+
+        var mostrar = cfg.esSerie ? window.mostrarAreaComentarioSerie : window.mostrarAreaComentario;
+        if (mostrar) mostrar(false);      // muestra la caja, la enfoca e inicia emoji/GIF
+        area.style.display = 'block';
+
+        var e = { tipo: tipo, fila: fila, area: area, fondo: fondo };
+        // si otra parte oculta la caja (se publicó el comentario, se canceló), la hoja se va con ella
+        if (typeof MutationObserver !== 'undefined') {
+            e.obs = new MutationObserver(function () { if (area.style.display === 'none') limpiarEscribir(); });
+            e.obs.observe(area, { attributes: true, attributeFilter: ['style'] });
+        }
+        // teclado en iPhone: la hoja sube junto con el teclado
+        if (window.visualViewport) {
+            e.vv = window.visualViewport;
+            e.onVv = function () {
+                var d = window.innerHeight - e.vv.height - e.vv.offsetTop;
+                area.style.bottom = (d > 0 ? d : 0) + 'px';
+            };
+            e.vv.addEventListener('resize', e.onVv);
+            e.vv.addEventListener('scroll', e.onVv);
+        }
+        escribiendo = e;
+        if (texto) rellenarEscritura(tipo, texto);
+        return true;
+    }
+
+    // Saca la hoja sin tocar el texto escrito
+    function limpiarEscribir() {
+        if (!escribiendo) return;
+        var e = escribiendo;
+        escribiendo = null;
+        if (e.obs) e.obs.disconnect();
+        if (e.vv && e.onVv) { e.vv.removeEventListener('resize', e.onVv); e.vv.removeEventListener('scroll', e.onVv); }
+        e.area.style.bottom = '';
+        e.fila.classList.remove('md-escribiendo');
+        if (e.fondo.parentNode) e.fondo.parentNode.removeChild(e.fondo);
+    }
+
+    // Cierra la hoja conservando el borrador (como hacía cerrar la hoja de comentarios)
+    function cerrarEscribir() {
+        if (!escribiendo) return;
+        var e = escribiendo, cfg = CFG[e.tipo];
+        limpiarEscribir();
+        e.area.style.display = 'none';
+        var t = $(cfg.ids.teaser);
+        if (t) t.style.removeProperty('display');
+        var ta = $(cfg.ids.textarea);
+        if (ta && ta.blur) ta.blur();
+        try { if (window.cerrarEmojiPicker) window.cerrarEmojiPicker(); if (window.cerrarGifPicker) window.cerrarGifPicker(); } catch (x) {}
     }
 
     // ------------------------------------------------------------------ enganches con lo existente
@@ -849,6 +1076,7 @@
         cerrarTrailer();
         cerrarMas();
         cerrarElenco();
+        cerrarEscribir();
         st.opciones = null;
         st.cargando = true;
         st.nCom = null;
@@ -866,63 +1094,102 @@
         pintarBotonTrailer(tipo);
     }
 
-    function envolver(nombre, antes, despues) {
-        var orig = window[nombre];
-        if (typeof orig !== 'function') return false;
-        if (orig._mdWrap) return true;
-        var w = function () {
-            try { if (antes) antes.apply(this, arguments); } catch (e) { if (window.console) console.error(e); }
-            var r = orig.apply(this, arguments);
-            try { if (despues) despues.apply(this, arguments); } catch (e) { if (window.console) console.error(e); }
-            return r;
+    // Las funciones de siempre (abrirDetallePelicula, cerrarModal, etc.) se REDEFINEN cada vez que otra vista (Perfil,
+    // Novedades) inyecta de nuevo el modal y vuelve a cargar feed-films.js / feed-series.js. Por eso no alcanza con envolverlas
+    // una vez: se deja un "guardián" en window que envuelve cualquier versión nueva apenas se asigna.
+    function crearEnvoltorio(antes, despues) {
+        return function (orig) {
+            var w = function () {
+                try { if (antes) antes.apply(this, arguments); } catch (e) { if (window.console) console.error(e); }
+                var r = orig.apply(this, arguments);
+                try { if (despues) despues.apply(this, arguments); } catch (e) { if (window.console) console.error(e); }
+                return r;
+            };
+            w._mdWrap = true;
+            return w;
         };
-        w._mdWrap = true;
-        window[nombre] = w;
-        return true;
     }
 
+    function interceptar(nombre, envolverFn) {
+        var d = Object.getOwnPropertyDescriptor(window, nombre);
+        if (d && d.get && d.get._mdHook) return;      // ya hay guardián
+        var h = { valor: undefined };
+        var adaptar = function (f) { return (typeof f === 'function' && !f._mdWrap) ? envolverFn(f) : f; };
+        var get = function () { return h.valor; };
+        get._mdHook = true;
+        var ini = d && ('value' in d) ? d.value : undefined;
+        try {
+            Object.defineProperty(window, nombre, { configurable: true, enumerable: true, get: get, set: function (v) { h.valor = adaptar(v); } });
+        } catch (e) { return; }
+        h.valor = adaptar(ini);
+    }
+
+    var antesCerrar = function () { cerrarTrailer(); cerrarMas(); cerrarElenco(); cerrarEscribir(); };
+
     function enganchar() {
-        var ok = true;
-        ['pelicula', 'serie'].forEach(function (tipo) { if (!asegurar(tipo)) ok = false; });
+        // Los elementos nuevos se (re)crean si el modal es uno recién inyectado
+        asegurar('pelicula');
+        asegurar('serie');
 
-        var aperturas = [['abrirDetallePelicula', 'pelicula'], ['abrirDetalleSerie', 'serie']];
-        aperturas.forEach(function (a) {
+        [['abrirDetallePelicula', 'pelicula'], ['abrirDetalleSerie', 'serie']].forEach(function (a) {
             var tipo = a[1];
-            if (!envolver(a[0],
+            interceptar(a[0], crearEnvoltorio(
                 function () { asegurar(tipo); reiniciar(tipo); },
-                function () { setTimeout(function () { refrescar(tipo); cargarDestacado(tipo); }, 250); }
-            )) ok = false;
+                function () { setTimeout(function () { asegurar(tipo); refrescar(tipo); cargarDestacado(tipo); }, 250); }
+            ));
         });
-        if (!envolver('cerrarModal', function () { cerrarTrailer(); cerrarMas(); cerrarElenco(); })) ok = false;
-        if (!envolver('cerrarModalSerie', function () { cerrarTrailer(); cerrarMas(); cerrarElenco(); })) ok = false;
-
-        // Las versiones del tráiler que cargan los dos archivos: de ahí salen las opciones.
-        var m = window._montarVersionesTrailer;
-        if (typeof m === 'function') {
-            if (!m._mdWrap) {
-                var w = function (cont, opciones) {
-                    try {
-                        var tipo = (cont && cont.id === 'trailerVersionesSerie') ? 'serie' : 'pelicula';
-                        fijarTrailer(tipo, Array.isArray(opciones) ? opciones : []);
-                    } catch (e) {}
-                    return m.apply(this, arguments);
+        // «Escribir» (abrirComentariosSheet(true)) abre la hoja corta; «ver comentarios» (false) sigue abriendo la hoja completa.
+        [['abrirComentariosSheet', 'pelicula'], ['abrirComentariosSheetSerie', 'serie']].forEach(function (a) {
+            var tipo = a[1];
+            interceptar(a[0], function (orig) {
+                var w = function (foco) {
+                    if (foco === true && esMobile() && abrirEscribir(tipo)) return;
+                    return orig.apply(this, arguments);
                 };
                 w._mdWrap = true;
-                window._montarVersionesTrailer = w;
-            }
-        } else {
-            ok = false;
-        }
-        return ok;
+                return w;
+            });
+        });
+        // Al publicar (o cancelar) el original limpia la caja y, si la hoja completa sigue abierta, la vuelve a mostrar: la hoja corta se cierra igual
+        interceptar('cancelarComentario', crearEnvoltorio(null, function () { limpiarEscribir(); }));
+        interceptar('cancelarComentarioSerie', crearEnvoltorio(null, function () { limpiarEscribir(); }));
+        interceptar('cerrarComentariosSheet', crearEnvoltorio(function () { cerrarEscribir(); }));
+        interceptar('cerrarComentariosSheetSerie', crearEnvoltorio(function () { cerrarEscribir(); }));
+        interceptar('cerrarModal', crearEnvoltorio(antesCerrar));
+        interceptar('cerrarModalSerie', crearEnvoltorio(antesCerrar));
+
+        // Las versiones del tráiler que cargan los dos archivos: de ahí salen las opciones.
+        interceptar('_montarVersionesTrailer', function (m) {
+            var w = function (cont, opciones) {
+                try {
+                    var tipo = (cont && cont.id === 'trailerVersionesSerie') ? 'serie' : 'pelicula';
+                    fijarTrailer(tipo, Array.isArray(opciones) ? opciones : []);
+                } catch (e) {}
+                return m.apply(this, arguments);
+            };
+            w._mdWrap = true;
+            return w;
+        });
     }
 
     function iniciar() {
-        if (enganchar()) return;
-        // Los módulos (el HTML de los modales y feed-series.js) pueden cargar más tarde: se reintenta un rato.
-        var n = 0;
-        var iv = setInterval(function () {
-            if (enganchar() || ++n > 150) clearInterval(iv);
-        }, 200);
+        enganchar();
+        // Red de seguridad: si algo reemplaza el modal por otro sin avisar, se vuelve a armar solo.
+        setInterval(enganchar, 1500);
+        // Y reacción inmediata cuando otra vista inyecta el modal o sus scripts (se revisa varias veces mientras termina de cargar).
+        if (typeof MutationObserver !== 'undefined') {
+            var pendiente = false;
+            var rafaga = function () {
+                if (pendiente) return;
+                pendiente = true;
+                [0, 100, 300, 700, 1500].forEach(function (ms) { setTimeout(function () { enganchar(); if (ms === 1500) pendiente = false; }, ms); });
+            };
+            var mo = new MutationObserver(rafaga);
+            mo.observe(document.body, { childList: true });
+            mo.observe(document.head, { childList: true });
+            var mc = document.getElementById('module-container');
+            if (mc) mo.observe(mc, { childList: true });
+        }
     }
 
     window._modalDetalle = {
