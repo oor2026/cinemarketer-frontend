@@ -194,14 +194,14 @@
 
             /* ---------- Comentarios: una sola caja, con el destacado primero ---------- */
             '  ' + P + ' .md-dest { display: none !important; }',
-            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) { background: #fff !important; border: 1px solid #ececf1 !important; border-radius: 16px !important; padding: .9rem .95rem .5rem !important; margin: 0 !important; box-shadow: 0 1px 6px rgba(20, 20, 40, .06); }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) { background: #fff !important; border: 1px solid #ececf1 !important; border-radius: 16px !important; padding: .9rem .95rem .5rem !important; margin: 0 !important; width: auto !important; max-width: 100% !important; box-sizing: border-box !important; align-self: stretch; position: relative; box-shadow: 0 1px 6px rgba(20, 20, 40, .06); }',
             '  ' + P + ' .modal-fila-boton { background: transparent !important; border: 0 !important; padding: 0 0 .75rem !important; }',
             '  ' + P + ' .modal-fila-comentarios .comentarios-seccion-titulo { display: none !important; }',
-            '  .md-com-tit { display: flex; align-items: center; gap: .45rem; margin: 0 0 .5rem; font-size: 1rem; font-weight: 800; color: #1c1c28; }',
+            '  .md-com-tit { display: flex; align-items: center; gap: .45rem; min-height: 1.5rem; margin: 0 0 .5rem; font-size: 1rem; font-weight: 800; color: #1c1c28; }',
             '  ' + P + ' .modal-fila-comentarios.comentarios-sheet-fixed .md-com-tit { display: none; }',
             '  .md-cnt { font-size: .72rem; font-weight: 700; background: #f0f0f5; color: #666; border-radius: 99px; padding: .1rem .5rem; }',
             '  .md-cnt:empty { display: none; }',
-            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .spoiler-switch-row { justify-content: flex-end !important; height: 1.5rem; margin: -1.95rem 0 .5rem !important; padding: 0 !important; position: relative; }',
+            '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .spoiler-switch-row { position: absolute !important; top: .8rem; right: .95rem; height: 1.5rem; width: auto !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; justify-content: flex-end; }',
             '  ' + P + ' .modal-fila-comentarios:not(.comentarios-sheet-fixed) .comentarios-lista { display: flex !important; flex-direction: column; max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }',
             '  ' + P + ' .comentario-item { background: transparent !important; border: 0 !important; border-top: .5px solid #ececf1 !important; border-radius: 0 !important; margin: 0 !important; padding: .75rem 0 !important; }',
             '  ' + P + ' .comentario-item:first-child { border-top: 0 !important; }',
