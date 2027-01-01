@@ -16,8 +16,9 @@
     if (window._carruselGeneroCargado) return;
     window._carruselGeneroCargado = true;
 
-    var ESPERA = window._cgEspera || 1200;     // quieto este tiempo → arranca el tráiler
+    var ESPERA = window._cgEspera || 1000;     // quieto este tiempo → arranca el tráiler
     var MAX_MS = 45000;                        // un tráiler suena a lo sumo este tiempo seguido
+    var REVELAR = (window._cgRevelar !== undefined) ? window._cgRevelar : 2500;   // ms que el video corre «por debajo» del póster antes de mostrarse (deja que YouTube esconda su botón de pausa)
     var UMBRAL = 0.85;                         // cuánto de la tarjeta tiene que verse
 
     function esMobile() { return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches); }
@@ -273,7 +274,7 @@
     }
 
     function urlTrailer(key, conSonido, api) {
-        return 'https://www.youtube.com/embed/' + key + '?autoplay=1&mute=' + (conSonido ? 0 : 1) + '&loop=1&playlist=' + key +
+        return 'https://www.youtube.com/embed/' + key + '?autoplay=1&mute=' + (conSonido ? 0 : 1) +
             '&controls=0&modestbranding=1&showinfo=0&rel=0&playsinline=1' +
             (api ? '&enablejsapi=1&origin=' + encodeURIComponent(location.origin) : '');
     }
@@ -387,6 +388,7 @@
         actual = null;
         clearTimeout(a.maxT);
         clearTimeout(a.respaldo);
+        clearTimeout(a.tRevelar);
         a.vid.classList.remove('cg-on');
         a.card.classList.remove('cg-reproduciendo');
         setTimeout(function () { if (a.box.parentNode) a.box.parentNode.removeChild(a.box); }, 400);
@@ -402,7 +404,13 @@
         actual.recibido = true;
         if (estado !== undefined) actual.estado = estado;
         // el video se muestra recién cuando YouTube avisa que está REPRODUCIENDO: así no se ve nunca el botón de pausa/play ni la carga
-        if (estado === 1) actual.vid.classList.add('cg-on');
+        if (estado === 1 && !actual.revelando) {
+            actual.revelando = true;
+            var ar = actual;
+            ar.tRevelar = setTimeout(function () { if (actual === ar) ar.vid.classList.add('cg-on'); }, REVELAR);
+        }
+        // terminó (sin bucle): se vuelve al póster
+        if (estado === 0) { detener(); return; }
         // si se pausa solo (el navegador lo frena), se vuelve a lanzar; si sigue parado, se vuelve al póster
         if (estado === 2 && actual.vid.classList.contains('cg-on')) {
             mensaje(actual.frame, 'playVideo');
