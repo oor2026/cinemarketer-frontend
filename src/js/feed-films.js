@@ -900,7 +900,7 @@ window.generarTarjetasHTML = async function(peliculas) {
                         // Fase "Lo que se viene" — si el estreno todavía no pasó,
                         // el bloque de acciones es expectativa (estrellas), no
                         // voto/comentario (mismo criterio que ya usa el modal).
-                        const esProximoEstreno = !!pelicula.release_date && new Date(pelicula.release_date) > new Date();
+                        const esProximoEstreno = !!pelicula.release_date && new Date(pelicula.release_date) > new Date() && !pelicula.en_cartelera;
 
                         const accionesVotacion = esProximoEstreno ? `
                             <div class="card-expectativa" id="expectativa-${pelicula.id}">
@@ -3771,13 +3771,13 @@ window._confirmarAvisoEstreno = async function() {
         const votos       = document.getElementById('modalVotos');
         const generos     = document.getElementById('modalGeneros');
 
-                if (fecha)       fecha.textContent       = pelicula.release_date ? new Date(pelicula.release_date).toLocaleDateString('es-ES') : 'N/A';
+                if (fecha)       fecha.textContent       = (pelicula.release_date ? new Date(pelicula.release_date).toLocaleDateString('es-ES') : 'N/A') + (pelicula.en_cartelera ? ' · En cartelera' : '');
                 if (duracion)    duracion.textContent    = pelicula.runtime || 'N/A';
 
                 // Fase "Lo que se viene" — si el estreno todavía no pasó, se
                 // reemplaza Te banco/No te banco + comentarios por el widget
                 // de expectativa. Recomendar se mantiene en ambos casos.
-                const esProximoEstreno = !!pelicula.release_date && new Date(pelicula.release_date) > new Date();
+                const esProximoEstreno = !!pelicula.release_date && new Date(pelicula.release_date) > new Date() && !pelicula.en_cartelera;
                 const elExpectativa  = document.getElementById('modalExpectativa');
                 const elBtnLike      = document.querySelector('#modalPelicula .btn-like');
                 const elBtnDislike   = document.querySelector('#modalPelicula .btn-dislike');
