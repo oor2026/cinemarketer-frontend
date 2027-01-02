@@ -903,6 +903,7 @@ window.generarTarjetasHTML = async function(peliculas) {
                         const esProximoEstreno = !!pelicula.release_date && new Date(pelicula.release_date) > new Date() && !pelicula.en_cartelera;
 
                         const accionesVotacion = esProximoEstreno ? `
+                            ${pelicula.cartelera_slug ? `<div class="fc-slot" data-slug="${String(pelicula.cartelera_slug).replace(/[^\w-]/g, '')}" data-id="${pelicula.id}"></div>` : ''}
                             <div class="card-expectativa" id="expectativa-${pelicula.id}">
                                 <p class="card-expectativa-titulo">¿La estás esperando?</p>
                                 <div class="card-expectativa-botones">
